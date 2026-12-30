@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" class="dark" data-theme="cinema-gold">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: mediaduck-img: https://image.tmdb.org; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: http://127.0.0.1:* http://localhost:*; connect-src 'self' ws://localhost:* http://localhost:* http://127.0.0.1:* https://api.themoviedb.org; frame-src 'self' https:;"
+    />
+    <title>MediaDuck</title>
+    <link rel="icon" type="image/png" href="./icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Patrick+Hand&display=swap"
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('mediaduck:theme');
+          if (
+            t === 'cinema-gold' ||
+            t === 'light' ||
+            t === 'sketchbook' ||
+            t === 'oled' ||
+            t === 'retro'
+          ) {
+            document.documentElement.setAttribute('data-theme', t);
+            document.documentElement.classList.toggle('dark', t !== 'light');
+          }
+          if (localStorage.getItem('mediaduck:reduceMotion') === 'true') {
+            document.documentElement.setAttribute('data-reduce-motion', 'true');
+          }
+          var d = localStorage.getItem('mediaduck:uiDensity');
+          if (d === 'compact' || d === 'comfortable') {
+            document.documentElement.setAttribute('data-density', d);
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="antialiased overflow-hidden">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build & Release Outputs
+dist/
+dist-electron/
+dist-electron/*.map
+release/
+out/
+
+# Environment & Secrets
+.env
+.env.*
+
+# Local Databases, Caches & User Data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+mediaduck-db.json
+*.corrupt.*
+
+# Temporary & OS Files
+new-logo.png
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,98 @@
+{
+  "name": "mediaduck",
+  "version": "1.0.0",
+  "description": "MediaDuck — Modern serverless local media library for Linux",
+  "private": true,
+  "type": "module",
+  "main": "dist-electron/main.js",
+  "build": {
+    "appId": "com.mediaduck.app",
+    "productName": "MediaDuck",
+    "asar": true,
+    "compression": "normal",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "electronVersion": "34.5.8+wvcus",
+    "electronDist": "node_modules/electron/dist",
+    "electronDownload": {
+      "mirror": "https://github.com/castlabs/electron-releases/releases/download/"
+    },
+    "electronLanguages": [
+      "en-US",
+      "de"
+    ],
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json",
+      "!**/*.map",
+      "!dist-electron/*.map",
+      "!.env",
+      "!.env.*",
+      "!**/*.db",
+      "!**/*.sqlite*",
+      "!new-logo.png",
+      "!release/**/*",
+      "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme,LICENSE,LICENSE.md,*.d.ts}",
+      "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples,docs}"
+    ],
+    "icon": "build/icon.png",
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "build/icon.png",
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-Setup-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "dist:linux": "npm run build && electron-builder --linux AppImage",
+    "dist:win": "npm run build && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "cross-fetch": "^4.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "https://github.com/castlabs/electron-releases#v34.5.8+wvcus",
+    "electron-builder": "^26.18.0",
+    "framer-motion": "^12.4.7",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "github:castlabs/electron-releases#76f84c098b78284019ea3e8949d7c11afcec89f0": true
+  }
+}

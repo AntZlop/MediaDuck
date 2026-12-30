@@ -1,0 +1,972 @@
+@import "tailwindcss";
+
+@theme {
+  --color-oled: #09090b;
+  --color-surface: #0d0e12;
+  --color-surface-elevated: #14161d;
+  --color-surface-glass: rgba(17, 19, 26, 0.72);
+  --color-duck-gold: #f59e0b;
+  --color-duck-amber: #fbbf24;
+  --color-duck-navy: #161b2e;
+  --font-sans: "Inter", "Cantarell", "Adwaita Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sketch: "Patrick Hand", "Architects Daughter", "Comic Neue", "Chalkboard SE", "Segoe Print", cursive;
+}
+
+/* ==================== THEME TOKENS ==================== */
+
+:root,
+html[data-theme="cinema-gold"] {
+  --md-bg: #09090b;
+  --md-sidebar: #0b0c10;
+  --md-topbar: rgba(9, 9, 11, 0.82);
+  --md-surface: #0d0e12;
+  --md-surface-elevated: #14161d;
+  --md-surface-glass: linear-gradient(145deg, rgba(20, 22, 29, 0.78), rgba(11, 12, 16, 0.88));
+  --md-pill-bg: rgba(13, 14, 18, 0.74);
+  --md-input-bg: rgba(9, 9, 11, 0.75);
+  --md-text: #f4f4f5;
+  --md-text-secondary: #d4d4d8;
+  --md-text-muted: #71717a;
+  --md-border: rgba(255, 255, 255, 0.08);
+  --md-border-strong: rgba(255, 255, 255, 0.14);
+  --md-accent: #fbbf24;
+  --md-accent-hover: #fcd34d;
+  --md-accent-soft: rgba(251, 191, 36, 0.14);
+  --md-accent-border: rgba(251, 191, 36, 0.35);
+  --md-accent-fg: #09090b;
+  --md-accent-glow: rgba(245, 158, 11, 0.35);
+  --md-selection-bg: rgba(245, 158, 11, 0.3);
+  --md-selection-fg: #fde68a;
+  --md-scrollbar: rgba(255, 255, 255, 0.12);
+  --md-scrollbar-hover: rgba(245, 158, 11, 0.45);
+  --md-card-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.85);
+  --md-card-hover-shadow: 0 20px 42px -12px rgba(245, 158, 11, 0.28);
+  --md-card-hover-border: rgba(251, 191, 36, 0.55);
+  --md-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --md-hover-transform: translate3d(0, -6px, 0);
+  --md-active-transform: scale3d(0.98, 0.98, 1);
+}
+
+/* Cinema Light */
+html[data-theme="light"] {
+  --md-bg: #f6f5f1;
+  --md-sidebar: #eeece5;
+  --md-topbar: rgba(246, 245, 241, 0.88);
+  --md-surface: #ffffff;
+  --md-surface-elevated: #ffffff;
+  --md-surface-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(252, 251, 248, 0.94));
+  --md-pill-bg: #ffffff;
+  --md-input-bg: #ffffff;
+  --md-text: #18181b;
+  --md-text-secondary: #3f3f46;
+  --md-text-muted: #52525b;
+  --md-border: rgba(24, 24, 27, 0.09);
+  --md-border-strong: rgba(24, 24, 27, 0.15);
+  --md-accent: #d97706;
+  --md-accent-hover: #b45309;
+  --md-accent-soft: rgba(217, 119, 6, 0.12);
+  --md-accent-border: rgba(217, 119, 6, 0.32);
+  --md-accent-fg: #ffffff;
+  --md-accent-glow: rgba(217, 119, 6, 0.2);
+  --md-selection-bg: rgba(217, 119, 6, 0.22);
+  --md-selection-fg: #78350f;
+  --md-scrollbar: rgba(24, 24, 27, 0.16);
+  --md-scrollbar-hover: rgba(217, 119, 6, 0.55);
+  --md-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --md-card-hover-shadow: 0 14px 30px -10px rgba(24, 24, 27, 0.16), 0 0 0 1px rgba(217, 119, 6, 0.45);
+  --md-card-hover-border: rgba(217, 119, 6, 0.55);
+  --md-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --md-hover-transform: translate3d(0, -5px, 0);
+  --md-active-transform: scale3d(0.985, 0.985, 1);
+}
+
+/* Dark Hand-Drawn Sketchbook / Chalkboard Ink */
+html[data-theme="sketchbook"] {
+  --md-bg: #15161a;
+  --md-sidebar: #111216;
+  --md-topbar: rgba(21, 22, 26, 0.94);
+  --md-surface: #1d1f26;
+  --md-surface-elevated: #232630;
+  --md-surface-glass: #1d1f26;
+  --md-pill-bg: #1d1f26;
+  --md-input-bg: #181a20;
+  --md-text: #ebe6dc;
+  --md-text-secondary: #d4cfc4;
+  --md-text-muted: #9e988d;
+  --md-border: rgba(235, 230, 220, 0.72);
+  --md-border-strong: #ebe6dc;
+  --md-accent: #f4d35e;
+  --md-accent-hover: #fae17d;
+  --md-accent-2: #ff6b6b;
+  --md-accent-soft: rgba(244, 211, 94, 0.16);
+  --md-accent-border: rgba(244, 211, 94, 0.85);
+  --md-accent-fg: #15161a;
+  --md-accent-glow: rgba(244, 211, 94, 0.3);
+  --md-selection-bg: rgba(244, 211, 94, 0.35);
+  --md-selection-fg: #fffdf5;
+  --md-scrollbar: rgba(235, 230, 220, 0.24);
+  --md-scrollbar-hover: rgba(244, 211, 94, 0.75);
+  --md-card-shadow: none;
+  --md-card-hover-shadow: none;
+  --md-card-hover-border: #f4d35e;
+  --md-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --md-hover-transform: translate3d(0, -6px, 0) rotate(-0.8deg) scale3d(1.03, 1.03, 1);
+  --md-active-transform: translate3d(2px, 2px, 0) rotate(0.4deg) scale3d(0.97, 0.97, 1);
+  --md-sketch-hatch: repeating-linear-gradient(
+    -45deg,
+    rgba(235, 230, 220, 0.35) 0 2px,
+    transparent 2px 6px
+  );
+  --md-sketch-hatch-accent: repeating-linear-gradient(
+    -45deg,
+    rgba(244, 211, 94, 0.45) 0 2px,
+    transparent 2px 6px
+  );
+  --md-sketch-radius-card: 16px 24px 18px 22px / 22px 16px 24px 18px;
+  --md-sketch-radius-pill: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  --md-sketch-radius-input: 14px 255px 18px 225px / 225px 14px 255px 18px;
+}
+
+/* OLED Midnight */
+html[data-theme="oled"] {
+  --md-bg: #000000;
+  --md-sidebar: #000000;
+  --md-topbar: rgba(0, 0, 0, 0.88);
+  --md-surface: #050507;
+  --md-surface-elevated: #0a0b0f;
+  --md-surface-glass: linear-gradient(145deg, rgba(10, 11, 15, 0.94), rgba(3, 3, 5, 0.98));
+  --md-pill-bg: rgba(8, 9, 12, 0.92);
+  --md-input-bg: #030305;
+  --md-text: #f8fafc;
+  --md-text-secondary: #cbd5e1;
+  --md-text-muted: #64748b;
+  --md-border: rgba(226, 232, 240, 0.08);
+  --md-border-strong: rgba(226, 232, 240, 0.16);
+  --md-accent: #93c5fd;
+  --md-accent-hover: #bfdbfe;
+  --md-accent-soft: rgba(147, 197, 253, 0.12);
+  --md-accent-border: rgba(147, 197, 253, 0.34);
+  --md-accent-fg: #020617;
+  --md-accent-glow: rgba(147, 197, 253, 0.24);
+  --md-selection-bg: rgba(147, 197, 253, 0.26);
+  --md-selection-fg: #e0f2fe;
+  --md-scrollbar: rgba(226, 232, 240, 0.1);
+  --md-scrollbar-hover: rgba(147, 197, 253, 0.4);
+  --md-card-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.95);
+  --md-card-hover-shadow: 0 0 0 1px rgba(147, 197, 253, 0.38), 0 14px 30px -12px rgba(147, 197, 253, 0.18);
+  --md-card-hover-border: rgba(147, 197, 253, 0.45);
+  --md-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --md-hover-transform: translate3d(0, -4px, 0) scale3d(1.015, 1.015, 1);
+  --md-active-transform: scale3d(0.985, 0.985, 1);
+}
+
+/* Retro 90s Anime / VHS */
+html[data-theme="retro"] {
+  --md-bg: #080716;
+  --md-sidebar: #0c0a20;
+  --md-topbar: rgba(8, 7, 22, 0.86);
+  --md-surface: #120e2e;
+  --md-surface-elevated: #1a1440;
+  --md-surface-glass: linear-gradient(145deg, rgba(24, 18, 56, 0.86), rgba(11, 9, 30, 0.94));
+  --md-pill-bg: rgba(18, 14, 46, 0.82);
+  --md-input-bg: rgba(10, 8, 28, 0.85);
+  --md-text: #eef2ff;
+  --md-text-secondary: #c7d2fe;
+  --md-text-muted: #818cf8;
+  --md-border: rgba(34, 211, 238, 0.18);
+  --md-border-strong: rgba(244, 63, 158, 0.38);
+  --md-accent: #22d3ee;
+  --md-accent-hover: #67e8f9;
+  --md-accent-soft: rgba(34, 211, 238, 0.15);
+  --md-accent-border: rgba(34, 211, 238, 0.45);
+  --md-accent-fg: #080716;
+  --md-accent-glow: rgba(244, 63, 158, 0.42);
+  --md-selection-bg: rgba(244, 63, 158, 0.35);
+  --md-selection-fg: #a5f3fc;
+  --md-scrollbar: rgba(34, 211, 238, 0.22);
+  --md-scrollbar-hover: rgba(244, 63, 158, 0.6);
+  --md-card-shadow: 0 12px 30px -12px rgba(4, 2, 16, 0.92), 0 0 0 1px rgba(34, 211, 238, 0.14);
+  --md-card-hover-shadow: 0 0 0 1.5px rgba(34, 211, 238, 0.8), 0 16px 36px -10px rgba(244, 63, 158, 0.5);
+  --md-card-hover-border: rgba(34, 211, 238, 0.8);
+  --md-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --md-hover-transform: translate3d(0, -6px, 0) scale3d(1.02, 1.02, 1);
+  --md-active-transform: scale3d(0.98, 0.98, 1);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--md-border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--md-bg);
+    color: var(--md-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  ::selection {
+    background-color: var(--md-selection-bg);
+    color: var(--md-selection-fg);
+  }
+
+  input,
+  textarea {
+    user-select: text;
+  }
+}
+
+/* Smooth cross-fade when switching themes (active only briefly during switch) */
+html.theme-transitioning,
+html.theme-transitioning .md-app-shell,
+html.theme-transitioning .md-sidebar,
+html.theme-transitioning .md-topbar,
+html.theme-transitioning .glass-panel,
+html.theme-transitioning .glass-pill {
+  transition:
+    background-color 280ms ease,
+    color 240ms ease,
+    border-color 240ms ease,
+    box-shadow 260ms ease !important;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--md-scrollbar);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--md-scrollbar-hover);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ==================== APP CHROME & THEME SURFACES ==================== */
+
+.md-app-shell {
+  background-color: var(--md-bg);
+  color: var(--md-text);
+  position: relative;
+}
+
+.md-sidebar {
+  background-color: var(--md-sidebar);
+  border-right: 1px solid var(--md-border);
+}
+
+.md-topbar {
+  background-color: var(--md-topbar);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--md-border);
+}
+
+.glass-panel {
+  background: var(--md-surface-glass);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid var(--md-border);
+}
+
+.glass-pill {
+  background: var(--md-pill-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--md-border-strong);
+}
+
+.duck-glow {
+  box-shadow: 0 0 40px -12px var(--md-accent-glow);
+}
+
+/* GPU-accelerated themed poster card motion */
+.md-poster-card {
+  transition: transform 280ms var(--md-ease);
+  will-change: transform;
+}
+
+.md-poster-card:hover {
+  transform: var(--md-hover-transform);
+}
+
+.md-poster-card:active {
+  transform: var(--md-active-transform);
+}
+
+.md-poster-frame {
+  box-shadow: var(--md-card-shadow);
+  transition: border-color 240ms var(--md-ease), box-shadow 260ms var(--md-ease);
+}
+
+.md-poster-card:hover .md-poster-frame {
+  border-color: var(--md-card-hover-border);
+  box-shadow: var(--md-card-hover-shadow);
+}
+
+/* UI Density option */
+html[data-density="compact"] .md-main-scroll {
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+  padding-top: 1.1rem;
+}
+
+html[data-density="compact"] .md-main-scroll .grid {
+  gap: 0.85rem;
+}
+
+/* ==================== DARK HAND-DRAWN SKETCHBOOK (CHALKBOARD INK) ==================== */
+
+html[data-theme="sketchbook"] .md-app-shell {
+  background-color: #15161a;
+  background-image:
+    radial-gradient(rgba(235, 230, 220, 0.06) 1px, transparent 1px),
+    radial-gradient(circle at 18% 12%, rgba(244, 211, 94, 0.05), transparent 42%),
+    radial-gradient(circle at 84% 86%, rgba(255, 107, 107, 0.045), transparent 44%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+}
+
+/* Hand-lettered typography for headings, buttons, navigation, and badges — descriptions stay crisp sans */
+html[data-theme="sketchbook"] .md-app-shell h1,
+html[data-theme="sketchbook"] .md-app-shell h2,
+html[data-theme="sketchbook"] .md-app-shell h3,
+html[data-theme="sketchbook"] .md-app-shell nav button,
+html[data-theme="sketchbook"] .md-app-shell .glass-pill,
+html[data-theme="sketchbook"] .md-app-shell .md-sketch-badge,
+html[data-theme="sketchbook"] .md-app-shell button.bg-amber-400 {
+  font-family: var(--font-sketch);
+  letter-spacing: 0.02em;
+}
+
+html[data-theme="sketchbook"] .md-app-shell h1 {
+  letter-spacing: 0.025em;
+}
+
+html[data-theme="sketchbook"] .md-sidebar {
+  background-color: #111216;
+  border-right: 2px dashed rgba(235, 230, 220, 0.28);
+}
+
+html[data-theme="sketchbook"] .md-topbar {
+  background-color: rgba(21, 22, 26, 0.94);
+  border-bottom: 2px dashed rgba(235, 230, 220, 0.26);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Cards & panels: wobbly chalk outline on ::before (sharp text inside!) + diagonal cross-hatched shadow on ::after */
+html[data-theme="sketchbook"] .md-app-shell .glass-panel {
+  position: relative;
+  z-index: 0;
+  background: transparent !important;
+  border: none !important;
+  border-radius: var(--md-sketch-radius-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: #1d1f26;
+  border: 2px solid rgba(235, 230, 220, 0.8);
+  border-radius: inherit;
+  filter: url(#md-sketch-edge);
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translate3d(7px, 7px, 0);
+  background: var(--md-sketch-hatch);
+}
+
+/* Pills & secondary buttons: wobbly chalk outline on ::before + diagonal cross-hatched shadow on ::after + playful tilt */
+html[data-theme="sketchbook"] .md-app-shell .glass-pill {
+  position: relative;
+  z-index: 0;
+  background: transparent !important;
+  border: none !important;
+  border-radius: var(--md-sketch-radius-pill);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #ebe6dc;
+  transition: transform 240ms var(--md-ease), color 180ms ease;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: #1d1f26;
+  border: 2px solid rgba(235, 230, 220, 0.82);
+  border-radius: inherit;
+  filter: url(#md-sketch-edge);
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translate3d(4px, 4px, 0);
+  background: var(--md-sketch-hatch);
+  transition: transform 240ms var(--md-ease);
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-pill:hover {
+  transform: translate3d(-1px, -2px, 0) rotate(-0.8deg) scale3d(1.03, 1.03, 1);
+  color: #f4d35e;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-pill:hover::before {
+  border-color: #f4d35e;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .glass-pill:hover::after {
+  transform: translate3d(6px, 6px, 0);
+  background: var(--md-sketch-hatch-accent);
+}
+
+/* Primary CTA buttons in Sketchbook */
+html[data-theme="sketchbook"] .md-app-shell button.bg-amber-400 {
+  position: relative;
+  z-index: 0;
+  background-color: #f4d35e;
+  color: #15161a;
+  border: 2px solid #ebe6dc;
+  border-radius: var(--md-sketch-radius-pill);
+  box-shadow: none;
+  transition: transform 240ms var(--md-ease), background-color 180ms ease;
+}
+
+html[data-theme="sketchbook"] .md-app-shell button.bg-amber-400::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translate3d(4px, 4px, 0);
+  background: var(--md-sketch-hatch-accent);
+}
+
+html[data-theme="sketchbook"] .md-app-shell button.bg-amber-400:hover:not(:disabled) {
+  background-color: #fae17d;
+  transform: translate3d(-1px, -2px, 0) rotate(-0.8deg) scale3d(1.03, 1.03, 1);
+}
+
+/* Active nav pill / sketch badges */
+html[data-theme="sketchbook"] .md-app-shell .md-sketch-badge {
+  border-radius: var(--md-sketch-radius-pill);
+  border: 2px solid #f4d35e !important;
+  background-color: rgba(244, 211, 94, 0.14) !important;
+  filter: url(#md-sketch-edge);
+}
+
+/* Poster cards: razor-sharp poster image inside organic wobbly chalk frame + cross-hatched shadow behind */
+html[data-theme="sketchbook"] .md-poster-wrap {
+  position: relative;
+  z-index: 0;
+  border-radius: var(--md-sketch-radius-card);
+}
+
+html[data-theme="sketchbook"] .md-poster-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translate3d(6px, 6px, 0);
+  background: var(--md-sketch-hatch);
+  transition: transform 260ms var(--md-ease), background 220ms ease;
+}
+
+html[data-theme="sketchbook"] .md-poster-card:hover .md-poster-wrap::after {
+  transform: translate3d(9px, 9px, 0);
+  background: var(--md-sketch-hatch-accent);
+}
+
+html[data-theme="sketchbook"] .md-poster-frame {
+  border-radius: var(--md-sketch-radius-card);
+  border: 2px solid rgba(235, 230, 220, 0.85) !important;
+  box-shadow: none !important;
+  background-color: #1d1f26;
+}
+
+html[data-theme="sketchbook"] .md-poster-frame::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 25;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 2px solid rgba(235, 230, 220, 0.9);
+  filter: url(#md-sketch-edge);
+  transition: border-color 220ms ease;
+}
+
+html[data-theme="sketchbook"] .md-poster-card:hover .md-poster-frame::before {
+  border-color: #f4d35e;
+}
+
+/* Inputs, selects & search bar: wobbly border + cross-hatch shadow on search wrapper */
+html[data-theme="sketchbook"] .md-search-wrap {
+  z-index: 0;
+  border-radius: var(--md-sketch-radius-input);
+}
+
+html[data-theme="sketchbook"] .md-search-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  transform: translate3d(4px, 4px, 0);
+  background: var(--md-sketch-hatch);
+}
+
+html[data-theme="sketchbook"] .md-app-shell input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="sketchbook"] .md-app-shell select,
+html[data-theme="sketchbook"] .md-app-shell textarea {
+  background-color: #181a20 !important;
+  color: #ebe6dc !important;
+  border: 2px solid rgba(235, 230, 220, 0.72) !important;
+  border-radius: var(--md-sketch-radius-input) !important;
+}
+
+html[data-theme="sketchbook"] .md-app-shell input:focus,
+html[data-theme="sketchbook"] .md-app-shell select:focus,
+html[data-theme="sketchbook"] .md-app-shell textarea:focus {
+  border-color: #f4d35e !important;
+}
+
+/* Warm chalk yellow & coral accents */
+html[data-theme="sketchbook"] .md-app-shell .text-amber-300,
+html[data-theme="sketchbook"] .md-app-shell .text-amber-400 {
+  color: #f4d35e;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .text-white,
+html[data-theme="sketchbook"] .md-app-shell .text-zinc-100 {
+  color: #ebe6dc;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .text-zinc-400,
+html[data-theme="sketchbook"] .md-app-shell .text-zinc-500 {
+  color: #a6a095;
+}
+
+html[data-theme="sketchbook"] .md-app-shell .bg-red-500\/15,
+html[data-theme="sketchbook"] .md-app-shell .bg-red-600\/90 {
+  background-color: rgba(255, 107, 107, 0.85);
+}
+
+/* Hero cards in Sketchbook get organic wobbly frame too */
+html[data-theme="sketchbook"] .md-dark-media-overlay:not(.md-poster-frame) {
+  border-radius: var(--md-sketch-radius-card);
+  border: 2px solid rgba(235, 230, 220, 0.78);
+}
+
+/* Strictly protect video players & webview from any sketch filters/borders/fonts */
+html[data-theme="sketchbook"] [data-player-surface="true"],
+html[data-theme="sketchbook"] [data-player-surface="true"] *,
+html[data-theme="sketchbook"] [data-player-surface="true"] *::before,
+html[data-theme="sketchbook"] [data-player-surface="true"] *::after {
+  filter: none !important;
+  font-family: var(--font-sans) !important;
+}
+
+html[data-theme="sketchbook"] [data-player-surface="true"] .glass-pill::before,
+html[data-theme="sketchbook"] [data-player-surface="true"] .glass-pill::after {
+  display: none !important;
+}
+
+/* ==================== CINEMA LIGHT ==================== */
+
+html[data-theme="light"] .md-sidebar {
+  background-color: #eeece5;
+  border-right: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+html[data-theme="light"] .md-topbar {
+  background-color: rgba(246, 245, 241, 0.88);
+  border-bottom: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+html[data-theme="light"] .glass-panel {
+  background: #ffffff;
+  border: 1px solid rgba(24, 24, 27, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-theme="light"] .glass-pill {
+  background: #ffffff;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  color: #18181b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-theme="light"] .glass-pill:hover {
+  background: #faf9f6;
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #b45309;
+}
+
+html[data-theme="light"] .md-poster-frame {
+  border-color: rgba(24, 24, 27, 0.1);
+}
+
+/* High-contrast typography & surfaces on light background */
+html[data-theme="light"] .md-app-shell h1,
+html[data-theme="light"] .md-app-shell h2,
+html[data-theme="light"] .md-app-shell h3,
+html[data-theme="light"] .md-app-shell .text-white,
+html[data-theme="light"] .md-app-shell .text-zinc-100,
+html[data-theme="light"] .md-app-shell .text-zinc-200 {
+  color: #18181b;
+}
+
+html[data-theme="light"] .md-app-shell .text-zinc-300 {
+  color: #3f3f46;
+}
+
+html[data-theme="light"] .md-app-shell .text-zinc-400,
+html[data-theme="light"] .md-app-shell .text-zinc-500 {
+  color: #52525b;
+}
+
+html[data-theme="light"] .md-app-shell .text-amber-300,
+html[data-theme="light"] .md-app-shell .text-amber-400,
+html[data-theme="light"] .md-app-shell .text-amber-200\/90 {
+  color: #b45309;
+}
+
+html[data-theme="light"] .md-app-shell .text-sky-300,
+html[data-theme="light"] .md-app-shell .text-sky-400 {
+  color: #0369a1;
+}
+
+html[data-theme="light"] .md-app-shell .text-emerald-300,
+html[data-theme="light"] .md-app-shell .text-emerald-400 {
+  color: #047857;
+}
+
+html[data-theme="light"] .md-app-shell .bg-amber-400 {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .md-app-shell .bg-amber-400:hover {
+  background-color: #b45309;
+}
+
+html[data-theme="light"] .md-app-shell .bg-amber-400\/12,
+html[data-theme="light"] .md-app-shell .bg-amber-400\/15,
+html[data-theme="light"] .md-app-shell .bg-amber-500\/10 {
+  background-color: rgba(217, 119, 6, 0.12);
+}
+
+html[data-theme="light"] .md-app-shell .border-amber-400\/25,
+html[data-theme="light"] .md-app-shell .border-amber-400\/30,
+html[data-theme="light"] .md-app-shell .border-amber-400\/35,
+html[data-theme="light"] .md-app-shell .border-amber-400\/40 {
+  border-color: rgba(217, 119, 6, 0.32);
+}
+
+html[data-theme="light"] .md-app-shell input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] .md-app-shell select,
+html[data-theme="light"] .md-app-shell textarea {
+  background-color: #ffffff !important;
+  color: #18181b !important;
+  border: 1px solid rgba(24, 24, 27, 0.14) !important;
+}
+
+html[data-theme="light"] .md-app-shell input:focus,
+html[data-theme="light"] .md-app-shell select:focus,
+html[data-theme="light"] .md-app-shell textarea:focus {
+  border-color: #d97706 !important;
+}
+
+html[data-theme="light"] .md-app-shell .bg-zinc-950\/60,
+html[data-theme="light"] .md-app-shell .bg-zinc-950\/65,
+html[data-theme="light"] .md-app-shell .bg-zinc-950\/45,
+html[data-theme="light"] .md-app-shell .bg-zinc-950\/85,
+html[data-theme="light"] .md-app-shell .bg-black\/25,
+html[data-theme="light"] .md-app-shell .bg-white\/\[0\.03\],
+html[data-theme="light"] .md-app-shell .bg-white\/\[0\.04\],
+html[data-theme="light"] .md-app-shell .bg-white\/\[0\.05\],
+html[data-theme="light"] .md-app-shell .bg-white\/\[0\.06\],
+html[data-theme="light"] .md-app-shell .bg-white\/\[0\.08\] {
+  background-color: #f4f3ee;
+  border-color: rgba(24, 24, 27, 0.08);
+}
+
+html[data-theme="light"] .md-app-shell .bg-zinc-700,
+html[data-theme="light"] .md-app-shell .bg-zinc-800 {
+  background-color: #d4d4d8;
+}
+
+/* Preserve crisp white typography inside dark backdrop hero cards, poster overlays, & video players */
+html[data-theme="light"] .md-dark-media-overlay {
+  box-shadow: 0 12px 32px -12px rgba(24, 24, 27, 0.25);
+}
+
+html[data-theme="light"] .md-dark-media-overlay h1,
+html[data-theme="light"] .md-dark-media-overlay h2,
+html[data-theme="light"] .md-dark-media-overlay h3,
+html[data-theme="light"] .md-dark-media-overlay .text-white {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .md-dark-media-overlay .text-zinc-100,
+html[data-theme="light"] .md-dark-media-overlay .text-zinc-200 {
+  color: #f4f4f5;
+}
+
+html[data-theme="light"] .md-dark-media-overlay .text-zinc-300 {
+  color: #d4d4d8;
+}
+
+html[data-theme="light"] .md-dark-media-overlay .text-zinc-400,
+html[data-theme="light"] .md-dark-media-overlay .text-zinc-500 {
+  color: #a1a1aa;
+}
+
+html[data-theme="light"] .md-dark-media-overlay .text-amber-300,
+html[data-theme="light"] .md-dark-media-overlay .text-amber-400 {
+  color: #fbbf24;
+}
+
+html[data-theme="light"] .md-dark-media-overlay .glass-pill {
+  background: rgba(15, 16, 22, 0.78);
+  color: #f4f4f5;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+
+html[data-theme="light"] [data-player-surface="true"] h1,
+html[data-theme="light"] [data-player-surface="true"] h2,
+html[data-theme="light"] [data-player-surface="true"] h3,
+html[data-theme="light"] [data-player-surface="true"] .text-white {
+  color: #ffffff;
+}
+
+html[data-theme="light"] [data-player-surface="true"] .text-zinc-100,
+html[data-theme="light"] [data-player-surface="true"] .text-zinc-200 {
+  color: #f4f4f5;
+}
+
+html[data-theme="light"] [data-player-surface="true"] .text-zinc-300,
+html[data-theme="light"] [data-player-surface="true"] .text-zinc-400 {
+  color: #a1a1aa;
+}
+
+html[data-theme="light"] [data-player-surface="true"] .text-amber-300,
+html[data-theme="light"] [data-player-surface="true"] .text-amber-400 {
+  color: #fbbf24;
+}
+
+html[data-theme="light"] [data-player-surface="true"] .bg-zinc-950\/60,
+html[data-theme="light"] [data-player-surface="true"] .bg-zinc-950\/65,
+html[data-theme="light"] [data-player-surface="true"] .bg-zinc-950\/85 {
+  background-color: rgba(9, 9, 11, 0.85);
+}
+
+/* ==================== OLED MIDNIGHT ==================== */
+
+html[data-theme="oled"] .md-sidebar {
+  border-right: 1px solid rgba(226, 232, 240, 0.07);
+}
+
+html[data-theme="oled"] .md-topbar {
+  border-bottom: 1px solid rgba(226, 232, 240, 0.07);
+}
+
+html[data-theme="oled"] .glass-panel {
+  border: 1px solid rgba(226, 232, 240, 0.08);
+  box-shadow: none;
+}
+
+html[data-theme="oled"] .md-app-shell .text-amber-300,
+html[data-theme="oled"] .md-app-shell .text-amber-400 {
+  color: #93c5fd;
+}
+
+html[data-theme="oled"] .md-app-shell .bg-amber-400 {
+  background-color: #93c5fd;
+  color: #020617;
+}
+
+html[data-theme="oled"] .md-app-shell .bg-amber-400:hover {
+  background-color: #bfdbfe;
+}
+
+html[data-theme="oled"] .md-app-shell .bg-amber-400\/12,
+html[data-theme="oled"] .md-app-shell .bg-amber-400\/15,
+html[data-theme="oled"] .md-app-shell .bg-amber-500\/10 {
+  background-color: rgba(147, 197, 253, 0.12);
+}
+
+html[data-theme="oled"] .md-app-shell .border-amber-400\/25,
+html[data-theme="oled"] .md-app-shell .border-amber-400\/30,
+html[data-theme="oled"] .md-app-shell .border-amber-400\/35,
+html[data-theme="oled"] .md-app-shell .border-amber-400\/40 {
+  border-color: rgba(147, 197, 253, 0.3);
+}
+
+/* ==================== RETRO 90s ANIME / VHS ==================== */
+
+html[data-theme="retro"] .md-app-shell {
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(34, 211, 238, 0.1), transparent 38%),
+    radial-gradient(circle at 88% 90%, rgba(244, 63, 158, 0.1), transparent 42%);
+}
+
+/* Subtle non-intrusive CSS scanline overlay (auto-disabled during playback & Reduce Motion) */
+html[data-theme="retro"]:not([data-reduce-motion="true"]) .md-app-shell:not([data-player-active="true"])::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.022) 0px,
+    rgba(255, 255, 255, 0.022) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.65;
+}
+
+html[data-theme="retro"] .glass-panel {
+  border: 1px solid rgba(34, 211, 238, 0.22);
+  box-shadow: 0 12px 34px -16px rgba(244, 63, 158, 0.28);
+}
+
+html[data-theme="retro"] .md-app-shell .text-amber-300,
+html[data-theme="retro"] .md-app-shell .text-amber-400 {
+  color: #22d3ee;
+}
+
+html[data-theme="retro"] .md-app-shell .bg-amber-400 {
+  background: linear-gradient(135deg, #22d3ee, #f43f9e);
+  color: #080716;
+}
+
+html[data-theme="retro"] .md-app-shell .bg-amber-400\/12,
+html[data-theme="retro"] .md-app-shell .bg-amber-400\/15,
+html[data-theme="retro"] .md-app-shell .bg-amber-500\/10 {
+  background-color: rgba(34, 211, 238, 0.14);
+}
+
+html[data-theme="retro"] .md-app-shell .border-amber-400\/25,
+html[data-theme="retro"] .md-app-shell .border-amber-400\/30,
+html[data-theme="retro"] .md-app-shell .border-amber-400\/35,
+html[data-theme="retro"] .md-app-shell .border-amber-400\/40 {
+  border-color: rgba(34, 211, 238, 0.42);
+}
+
+/* ==================== KEYBOARD & GAMEPAD SPATIAL FOCUS RING ==================== */
+
+html[data-spatial-nav="true"] .md-app-shell :focus {
+  outline: 2.5px solid var(--md-accent) !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px var(--md-accent-soft), 0 10px 26px -8px var(--md-accent-glow);
+}
+
+html[data-spatial-nav="true"] .md-app-shell .md-poster-card:focus {
+  outline: none !important;
+  box-shadow: none;
+  transform: var(--md-hover-transform);
+}
+
+html[data-spatial-nav="true"] .md-app-shell .md-poster-card:focus .md-poster-frame {
+  outline: 3px solid var(--md-accent);
+  outline-offset: 3px;
+  border-color: var(--md-accent);
+  box-shadow: 0 0 0 6px var(--md-accent-soft), var(--md-card-hover-shadow);
+}
+
+/* ==================== REDUCE MOTION ==================== */
+
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-reduce-motion="true"] .md-poster-card:hover,
+html[data-reduce-motion="true"] .md-poster-card:active,
+html[data-reduce-motion="true"] .glass-pill:hover,
+html[data-reduce-motion="true"] button.bg-amber-400:hover {
+  transform: none !important;
+}
+
+/* Electron drag region */
+.app-drag {
+  -webkit-app-region: drag;
+}
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Native <track> cue styling (used in Desktop PiP & fallback subtitle rendering) */
+video::cue {
+  background-color: rgba(9, 9, 11, 0.72);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
