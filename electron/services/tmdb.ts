@@ -272,17 +272,46 @@ export async function fetchTmdbSeason(
     apiKey,
     { language }
   );
-  if (!data?.episodes) return map;
 
-  for (const ep of data.episodes) {
+  // Fallback to en-US when localized season metadata (especially Season 0 Specials) is sparse or missing
+  const needsEnFallback =
+    language !== 'en-US' &&
+    (!data?.episodes ||
+      data.episodes.length === 0 ||
+      data.episodes.some((ep) => !ep.name || !ep.overview));
+
+  const fallbackEn = needsEnFallback
+    ? await tmdbFetch<TmdbRawSeason>(`/tv/${showTmdbId}/season/${seasonNumber}`, apiKey, {
+        language: 'en-US',
+      })
+    : null;
+
+  const enByNum = new Map<number, NonNullable<TmdbRawSeason['episodes']>[number]>();
+  for (const ep of fallbackEn?.episodes ?? []) {
+    enByNum.set(ep.episode_number, ep);
+  }
+
+  const primaryList = data?.episodes?.length ? data.episodes : fallbackEn?.episodes ?? [];
+  for (const ep of primaryList) {
+    const enEp = enByNum.get(ep.episode_number);
+    const fallbackTitle =
+      seasonNumber === 0 ? `Special ${ep.episode_number}` : `Episode ${ep.episode_number}`;
     map.set(ep.episode_number, {
       episodeNumber: ep.episode_number,
-      title: ep.name || `Episode ${ep.episode_number}`,
-      overview: ep.overview || undefined,
-      airDate: ep.air_date || undefined,
-      runtimeMinutes: ep.runtime || undefined,
-      rating: ep.vote_average ? Math.round(ep.vote_average * 10) / 10 : undefined,
-      stillUrl: ep.still_path ? `${TMDB_IMG_STILL}${ep.still_path}` : undefined,
+      title: ep.name || enEp?.name || fallbackTitle,
+      overview: ep.overview || enEp?.overview || undefined,
+      airDate: ep.air_date || enEp?.air_date || undefined,
+      runtimeMinutes: ep.runtime || enEp?.runtime || undefined,
+      rating: ep.vote_average
+        ? Math.round(ep.vote_average * 10) / 10
+        : enEp?.vote_average
+        ? Math.round(enEp.vote_average * 10) / 10
+        : undefined,
+      stillUrl: ep.still_path
+        ? `${TMDB_IMG_STILL}${ep.still_path}`
+        : enEp?.still_path
+        ? `${TMDB_IMG_STILL}${enEp.still_path}`
+        : undefined,
     });
   }
   return map;

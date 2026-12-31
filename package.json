@@ -1,13 +1,27 @@
 {
   "name": "mediaduck",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MediaDuck — Modern serverless local media library for Linux",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AntZlop/MediaDuck.git"
+  },
+  "homepage": "https://github.com/AntZlop/MediaDuck#readme",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.js",
   "build": {
     "appId": "com.mediaduck.app",
     "productName": "MediaDuck",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "AntZlop",
+        "repo": "MediaDuck",
+        "releaseType": "release"
+      }
+    ],
     "asar": true,
     "compression": "normal",
     "directories": {
@@ -71,7 +85,8 @@
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
-    "cross-fetch": "^4.1.0"
+    "cross-fetch": "^4.1.0",
+    "jassub": "^2.5.43"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",

@@ -457,13 +457,18 @@ export class LibraryScanner {
         const nextEpisodes: EpisodeItem[] = [];
         for (const epFile of group.files) {
           const existingEp = existingEpisodesByPath.get(epFile.filePath);
+          const epNumberingChanged = Boolean(
+            existingEp &&
+              (existingEp.seasonNumber !== epFile.seasonNumber ||
+                existingEp.episodeNumber !== epFile.episodeNumber)
+          );
           let technical = existingEp?.technical;
           if (ffprobeEnabled && (!technical || !technical.resolutionLabel)) {
             technical = await probeMediaFile(epFile.filePath);
           }
 
           const tmdbEp = seasonMetaCache.get(epFile.seasonNumber)?.get(epFile.episodeNumber);
-          let stillPath = existingEp?.stillPath;
+          let stillPath = epNumberingChanged ? undefined : existingEp?.stillPath;
 
           if (tmdbEp?.stillUrl && (!stillPath || forceRefresh || stillPath.includes('/thumbs/'))) {
             stillPath =
@@ -484,14 +489,17 @@ export class LibraryScanner {
             episodeNumber: epFile.episodeNumber,
             filePath: epFile.filePath,
             fileName: path.basename(epFile.filePath),
-            title: tmdbEp?.title || existingEp?.title || epFile.episodeTitle,
-            overview: tmdbEp?.overview || existingEp?.overview,
-            airDate: tmdbEp?.airDate || existingEp?.airDate,
+            title:
+              tmdbEp?.title ||
+              (!epNumberingChanged ? existingEp?.title : undefined) ||
+              epFile.episodeTitle,
+            overview: tmdbEp?.overview || (!epNumberingChanged ? existingEp?.overview : undefined),
+            airDate: tmdbEp?.airDate || (!epNumberingChanged ? existingEp?.airDate : undefined),
             runtimeMinutes:
               tmdbEp?.runtimeMinutes ||
-              existingEp?.runtimeMinutes ||
+              (!epNumberingChanged ? existingEp?.runtimeMinutes : undefined) ||
               (technical?.durationSeconds ? Math.round(technical.durationSeconds / 60) : undefined),
-            rating: tmdbEp?.rating ?? existingEp?.rating,
+            rating: tmdbEp?.rating ?? (!epNumberingChanged ? existingEp?.rating : undefined),
             stillPath,
             technical,
             progress: existingEp?.progress ?? {
@@ -509,11 +517,15 @@ export class LibraryScanner {
           nextEpisodes.push(ep);
         }
 
-        nextEpisodes.sort((a, b) =>
-          a.seasonNumber !== b.seasonNumber
-            ? a.seasonNumber - b.seasonNumber
-            : a.episodeNumber - b.episodeNumber
-        );
+        // Order regular seasons (1, 2, ...) first, with Season 0 (Specials) after regular seasons
+        nextEpisodes.sort((a, b) => {
+          if (a.seasonNumber !== b.seasonNumber) {
+            if (a.seasonNumber === 0) return 1;
+            if (b.seasonNumber === 0) return -1;
+            return a.seasonNumber - b.seasonNumber;
+          }
+          return a.episodeNumber - b.episodeNumber;
+        });
         show.episodes = nextEpisodes;
         nextShows.push(show);
       }

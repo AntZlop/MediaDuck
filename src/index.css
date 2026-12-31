@@ -964,9 +964,15 @@ html[data-reduce-motion="true"] button.bg-amber-400:hover {
 
 /* Native <track> cue styling (used in Desktop PiP & fallback subtitle rendering) */
 video::cue {
-  background-color: rgba(9, 9, 11, 0.72);
+  background-color: transparent;
   color: #ffffff;
   font-family: var(--font-sans);
-  font-weight: 500;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  font-size: 1.25em;
+  font-weight: 600;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.95),
+    1px 1px 0 rgba(0, 0, 0, 0.95),
+    -1px -1px 0 rgba(0, 0, 0, 0.95),
+    1px -1px 0 rgba(0, 0, 0, 0.95),
+    -1px 1px 0 rgba(0, 0, 0, 0.95);
 }

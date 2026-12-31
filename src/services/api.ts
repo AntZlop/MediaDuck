@@ -284,8 +284,13 @@ export function getNextEpisode(show: TvShowItem): EpisodeItem | undefined {
     }
   }
 
-  // 3. First unwatched episode, or first episode overall
-  return show.episodes.find((ep) => !ep.progress.watched) ?? show.episodes[0];
+  // 3. First unwatched regular episode (season > 0), then first unwatched special, or first episode overall
+  return (
+    show.episodes.find((ep) => !ep.progress.watched && ep.seasonNumber > 0) ??
+    show.episodes.find((ep) => !ep.progress.watched) ??
+    show.episodes.find((ep) => ep.seasonNumber > 0) ??
+    show.episodes[0]
+  );
 }
 
 export function getShowWatchedStats(show: TvShowItem): {

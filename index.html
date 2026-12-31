@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: mediaduck-img: https://image.tmdb.org; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: http://127.0.0.1:* http://localhost:*; connect-src 'self' ws://localhost:* http://localhost:* http://127.0.0.1:* https://api.themoviedb.org; frame-src 'self' https:;"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: http://127.0.0.1:* http://localhost:*; worker-src 'self' blob: http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: mediaduck-img: https://image.tmdb.org; font-src 'self' data: blob: http://127.0.0.1:* http://localhost:* https://fonts.gstatic.com; media-src 'self' blob: http://127.0.0.1:* http://localhost:*; connect-src 'self' blob: data: ws://localhost:* http://localhost:* http://127.0.0.1:* https://api.themoviedb.org; frame-src 'self' https:;"
     />
     <title>MediaDuck</title>
     <link rel="icon" type="image/png" href="./icon.png" />

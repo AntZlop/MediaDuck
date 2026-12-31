@@ -2,7 +2,9 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type {
   AudioTrackInfo,
@@ -11,6 +13,8 @@ import type {
 } from '../../src/types/media';
 
 const execFileAsync = promisify(execFile);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const LANGUAGE_NAMES: Record<string, string> = {
   de: 'Deutsch',
@@ -72,6 +76,63 @@ const TEXT_SUBTITLE_CODECS = new Set([
   'utf8',
 ]);
 
+const ASS_SUBTITLE_CODECS = new Set(['ass', 'ssa']);
+
+const FONT_ATTACHMENT_CODECS = new Set(['ttf', 'otf', 'ttc', 'woff', 'woff2']);
+const FONT_ATTACHMENT_EXTS = new Set(['.ttf', '.otf', '.ttc', '.woff', '.woff2']);
+
+const JASSUB_ASSET_MIME: Record<string, string> = {
+  'worker.js': 'text/javascript; charset=utf-8',
+  'jassub-worker-modern.js': 'text/javascript; charset=utf-8',
+  'jassub-worker.js': 'text/javascript; charset=utf-8',
+  'jassub-worker-modern.wasm': 'application/wasm',
+  'jassub-worker.wasm': 'application/wasm',
+  'default.woff2': 'font/woff2',
+};
+
+function isFontAttachmentStream(stream: FfprobeRawStream): boolean {
+  if (stream.codec_type !== 'attachment') return false;
+  const codec = (stream.codec_name ?? '').toLowerCase();
+  if (FONT_ATTACHMENT_CODECS.has(codec)) return true;
+  const mimetype = (getTagValue(stream.tags, ['mimetype']) ?? '').toLowerCase();
+  if (
+    mimetype.includes('font') ||
+    mimetype.includes('truetype') ||
+    mimetype.includes('opentype')
+  ) {
+    return true;
+  }
+  const filename = (getTagValue(stream.tags, ['filename']) ?? '').toLowerCase();
+  return FONT_ATTACHMENT_EXTS.has(path.extname(filename));
+}
+
+function getFontMimeType(fileName: string): string {
+  const ext = path.extname(fileName).toLowerCase();
+  if (ext === '.otf') return 'font/otf';
+  if (ext === '.woff2') return 'font/woff2';
+  if (ext === '.woff') return 'font/woff';
+  if (ext === '.ttc') return 'font/collection';
+  return 'font/ttf';
+}
+
+function getVideoTempCacheDir(filePath: string): string {
+  let fingerprint = filePath;
+  try {
+    const stat = fs.statSync(filePath);
+    fingerprint = `${filePath}|${stat.size}|${Math.floor(stat.mtimeMs)}`;
+  } catch {
+    // ignore stat errors
+  }
+  const hash = crypto.createHash('sha1').update(fingerprint).digest('hex').slice(0, 16);
+  return path.join(os.tmpdir(), 'mediaduck-ass-cache', hash);
+}
+
+interface FontAttachmentMeta {
+  streamIndex: number;
+  filename: string;
+  ext: string;
+}
+
 const BITMAP_SUBTITLE_CODECS = new Set([
   'hdmv_pgs_subtitle',
   'pgssub',
@@ -130,6 +191,7 @@ interface FfprobeRawResult {
 interface RegisteredStreamSession {
   id: string;
   filePath: string;
+  cacheDir: string;
   durationSeconds: number;
   videoCodec: string;
   videoPixelFormat?: string;
@@ -139,8 +201,11 @@ interface RegisteredStreamSession {
   canDirectPlay: boolean;
   audioTracks: AudioTrackInfo[];
   subtitleTracks: SubtitleTrackInfo[];
+  fontAttachments: FontAttachmentMeta[];
+  extractedFontsPromise: Promise<string[]> | null;
   sidecarSubtitles: Map<string, string>;
   subtitleCache: Map<string, string>;
+  assCache: Map<string, string>;
   activeFfmpeg: Set<ChildProcess>;
   createdAt: number;
 }
@@ -574,6 +639,7 @@ export class LocalStreamServer {
         isDefault: false,
         isForced: false,
         isTextBased: true,
+        isAss: ASS_SUBTITLE_CODECS.has(sc.ext.toLowerCase()),
         isBitmap: false,
         isExternal: true,
       });
@@ -615,6 +681,7 @@ export class LocalStreamServer {
     const session: RegisteredStreamSession = {
       id,
       filePath,
+      cacheDir: getVideoTempCacheDir(filePath),
       durationSeconds: probe.durationSeconds,
       videoCodec: probe.videoCodec,
       videoPixelFormat: probe.videoPixelFormat,
@@ -624,8 +691,11 @@ export class LocalStreamServer {
       canDirectPlay,
       audioTracks,
       subtitleTracks,
+      fontAttachments: probe.fontAttachments,
+      extractedFontsPromise: null,
       sidecarSubtitles: sidecarMap,
       subtitleCache: new Map(),
+      assCache: new Map(),
       activeFfmpeg: new Set(),
       createdAt: Date.now(),
     };
@@ -642,6 +712,7 @@ export class LocalStreamServer {
       requiresVideoTranscode,
       preferredVideoEncoder,
       canDirectPlay,
+      hasEmbeddedFonts: probe.fontAttachments.length > 0,
       audioTracks,
       subtitleTracks,
     };
@@ -688,6 +759,7 @@ export class LocalStreamServer {
     videoHasBFrames: number;
     audioTracks: AudioTrackInfo[];
     subtitleTracks: SubtitleTrackInfo[];
+    fontAttachments: FontAttachmentMeta[];
   }> {
     try {
       const { stdout } = await execFileAsync(
@@ -709,6 +781,7 @@ export class LocalStreamServer {
       const videoStream = streams.find((s) => s.codec_type === 'video');
       const rawAudio = streams.filter((s) => s.codec_type === 'audio');
       const rawSubs = streams.filter((s) => s.codec_type === 'subtitle');
+      const rawFonts = streams.filter((s) => isFontAttachmentStream(s));
 
       const durationRaw = parsed.format?.duration ? Number(parsed.format.duration) : 0;
       const durationSeconds = Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : 0;
@@ -744,6 +817,7 @@ export class LocalStreamServer {
         const title = getTagValue(s.tags, ['title']);
         const isForced = Boolean(s.disposition?.forced);
         const isTextBased = TEXT_SUBTITLE_CODECS.has(codec);
+        const isAss = ASS_SUBTITLE_CODECS.has(codec);
         const isBitmap = BITMAP_SUBTITLE_CODECS.has(codec);
         const formatLabel = formatSubtitleCodecName(codec);
         return {
@@ -757,9 +831,30 @@ export class LocalStreamServer {
           isDefault: Boolean(s.disposition?.default),
           isForced,
           isTextBased,
+          isAss,
           isBitmap,
           isExternal: false,
           label: buildSubtitleLabel(formatLabel, language, title, isForced, false),
+        };
+      });
+
+      const fontAttachments: FontAttachmentMeta[] = rawFonts.map((s, idx) => {
+        const origName = getTagValue(s.tags, ['filename']) ?? `font_${idx}.ttf`;
+        const rawExt = path.extname(origName).toLowerCase();
+        const codec = (s.codec_name ?? '').toLowerCase();
+        const ext = FONT_ATTACHMENT_EXTS.has(rawExt)
+          ? rawExt
+          : FONT_ATTACHMENT_CODECS.has(codec)
+          ? `.${codec}`
+          : '.ttf';
+        const safeBase = path
+          .basename(origName, rawExt)
+          .replace(/[^a-zA-Z0-9._-]+/g, '_')
+          .slice(0, 64);
+        return {
+          streamIndex: s.index,
+          filename: `${String(s.index).padStart(2, '0')}_${safeBase || `font_${idx}`}${ext}`,
+          ext,
         };
       });
 
@@ -771,6 +866,7 @@ export class LocalStreamServer {
         videoHasBFrames: videoStream?.has_b_frames ?? 0,
         audioTracks,
         subtitleTracks,
+        fontAttachments,
       };
     } catch {
       return {
@@ -781,6 +877,7 @@ export class LocalStreamServer {
         videoHasBFrames: 0,
         audioTracks: [],
         subtitleTracks: [],
+        fontAttachments: [],
       };
     }
   }
@@ -853,7 +950,29 @@ export class LocalStreamServer {
       return;
     }
 
-    // /subtitles/:sessionId/:trackId.vtt?start=0
+    // /jassub/:assetFile
+    if (parts[0] === 'jassub' && parts[1]) {
+      this.serveJassubAsset(decodeURIComponent(parts[1]), res);
+      return;
+    }
+
+    // /fonts/:sessionId (JSON manifest) or /fonts/:sessionId/:fontFile (binary font)
+    if (parts[0] === 'fonts' && parts[1]) {
+      const session = this.sessions.get(parts[1]);
+      if (!session) {
+        safeWriteHead(res, 404);
+        safeEnd(res, 'Session not found');
+        return;
+      }
+      if (!parts[2]) {
+        await this.serveFontManifest(session, res);
+      } else {
+        await this.serveExtractedFont(session, decodeURIComponent(parts[2]), res);
+      }
+      return;
+    }
+
+    // /subtitles/:sessionId/:trackId.(vtt|ass)?start=0
     if (parts[0] === 'subtitles' && parts[1] && parts[2]) {
       const session = this.sessions.get(parts[1]);
       if (!session) {
@@ -861,7 +980,13 @@ export class LocalStreamServer {
         safeEnd(res, 'Session not found');
         return;
       }
-      const trackId = decodeURIComponent(parts[2]).replace(/\.vtt$/i, '');
+      const rawTrackParam = decodeURIComponent(parts[2]);
+      if (/\.ass$/i.test(rawTrackParam)) {
+        const trackId = rawTrackParam.replace(/\.ass$/i, '');
+        await this.serveSubtitleAss(session, trackId, res);
+        return;
+      }
+      const trackId = rawTrackParam.replace(/\.vtt$/i, '');
       const startSeconds = Math.max(0, Number(url.searchParams.get('start') ?? 0) || 0);
       await this.serveSubtitleVtt(session, trackId, startSeconds, res);
       return;
@@ -1344,6 +1469,272 @@ export class LocalStreamServer {
       })
     ) {
       safeEnd(res, outputVtt);
+    }
+  }
+
+  private resolveJassubAssetPath(fileName: string): string | null {
+    if (!Object.prototype.hasOwnProperty.call(JASSUB_ASSET_MIME, fileName)) {
+      return null;
+    }
+    const candidates = [
+      path.join(__dirname, '..', 'dist', 'jassub', fileName),
+      path.join(process.cwd(), 'dist', 'jassub', fileName),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  private serveJassubAsset(fileName: string, res: http.ServerResponse): void {
+    const assetPath = this.resolveJassubAssetPath(fileName);
+    if (!assetPath) {
+      safeWriteHead(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      safeEnd(res, 'JASSUB asset not found');
+      return;
+    }
+    try {
+      const data = fs.readFileSync(assetPath);
+      if (
+        safeWriteHead(res, 200, {
+          'Content-Type': JASSUB_ASSET_MIME[fileName] || 'application/octet-stream',
+          'Content-Length': data.byteLength,
+          'Access-Control-Allow-Origin': '*',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+          'Cache-Control': 'public, max-age=86400',
+        })
+      ) {
+        res.end(data);
+      }
+    } catch {
+      safeWriteHead(res, 500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      safeEnd(res, 'Failed to read JASSUB asset');
+    }
+  }
+
+  private async ensureFontsExtracted(session: RegisteredStreamSession): Promise<string[]> {
+    if (session.fontAttachments.length === 0) return [];
+    if (session.extractedFontsPromise) return session.extractedFontsPromise;
+
+    session.extractedFontsPromise = (async () => {
+      const fontsDir = path.join(session.cacheDir, 'fonts');
+      const manifestPath = path.join(fontsDir, 'manifest.json');
+
+      // Reuse already-extracted fonts from temp cache if present and valid
+      if (fs.existsSync(manifestPath)) {
+        try {
+          const cached = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as string[];
+          if (
+            Array.isArray(cached) &&
+            cached.every((fn) => fs.existsSync(path.join(fontsDir, fn)))
+          ) {
+            return cached;
+          }
+        } catch {
+          // re-extract on invalid manifest
+        }
+      }
+
+      fs.mkdirSync(fontsDir, { recursive: true });
+
+      const args: string[] = ['-hide_banner', '-loglevel', 'error', '-y'];
+      for (const att of session.fontAttachments) {
+        args.push(`-dump_attachment:${att.streamIndex}`, path.join(fontsDir, att.filename));
+      }
+      args.push('-i', session.filePath, '-t', '0', '-f', 'null', '-');
+
+      try {
+        await execFileAsync('ffmpeg', args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+      } catch (err) {
+        // ffmpeg can return non-zero if a container has zero video frames at -t 0 while still dumping attachments;
+        // check extracted files on disk before giving up.
+        console.warn('[MediaDuck Stream] ffmpeg font dump notice:', err instanceof Error ? err.message : err);
+      }
+
+      const extracted = session.fontAttachments
+        .map((a) => a.filename)
+        .filter((fn) => {
+          try {
+            return fs.statSync(path.join(fontsDir, fn)).size > 0;
+          } catch {
+            return false;
+          }
+        });
+
+      try {
+        fs.writeFileSync(manifestPath, JSON.stringify(extracted), 'utf-8');
+      } catch {
+        // ignore manifest write failure
+      }
+      return extracted;
+    })();
+
+    return session.extractedFontsPromise;
+  }
+
+  private async serveFontManifest(
+    session: RegisteredStreamSession,
+    res: http.ServerResponse
+  ): Promise<void> {
+    try {
+      const files = await this.ensureFontsExtracted(session);
+      const urls = files.map(
+        (fn) =>
+          `${this.getBaseUrl()}/fonts/${session.id}/${encodeURIComponent(fn)}?token=${this.token}`
+      );
+      const body = JSON.stringify({ fonts: urls });
+      if (
+        safeWriteHead(res, 200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-cache',
+        })
+      ) {
+        safeEnd(res, body);
+      }
+    } catch (err) {
+      console.error('[MediaDuck Stream] Failed extracting fonts:', err);
+      safeWriteHead(res, 200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+      });
+      safeEnd(res, JSON.stringify({ fonts: [] }));
+    }
+  }
+
+  private async serveExtractedFont(
+    session: RegisteredStreamSession,
+    fontFile: string,
+    res: http.ServerResponse
+  ): Promise<void> {
+    const safeName = path.basename(fontFile);
+    if (!safeName || safeName !== fontFile) {
+      safeWriteHead(res, 400);
+      safeEnd(res, 'Invalid font filename');
+      return;
+    }
+
+    await this.ensureFontsExtracted(session);
+    const fullPath = path.join(session.cacheDir, 'fonts', safeName);
+    if (!fs.existsSync(fullPath)) {
+      safeWriteHead(res, 404);
+      safeEnd(res, 'Font not found');
+      return;
+    }
+
+    try {
+      const data = fs.readFileSync(fullPath);
+      if (
+        safeWriteHead(res, 200, {
+          'Content-Type': getFontMimeType(safeName),
+          'Content-Length': data.byteLength,
+          'Access-Control-Allow-Origin': '*',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+          'Cache-Control': 'public, max-age=86400',
+        })
+      ) {
+        res.end(data);
+      }
+    } catch {
+      safeWriteHead(res, 500);
+      safeEnd(res, 'Failed to read font');
+    }
+  }
+
+  private async serveSubtitleAss(
+    session: RegisteredStreamSession,
+    trackId: string,
+    res: http.ServerResponse
+  ): Promise<void> {
+    let rawAss = session.assCache.get(trackId);
+
+    if (!rawAss) {
+      const track = session.subtitleTracks.find((t) => t.id === trackId);
+      if (!track || !track.isAss) {
+        safeWriteHead(res, 404, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+        });
+        safeEnd(res, 'ASS subtitle track unavailable');
+        return;
+      }
+
+      const cachedFile = path.join(
+        session.cacheDir,
+        `track_${trackId.replace(/[^a-zA-Z0-9_-]/g, '_')}.ass`
+      );
+
+      try {
+        if (track.isExternal) {
+          const extPath = session.sidecarSubtitles.get(trackId);
+          if (!extPath || !fs.existsSync(extPath)) {
+            safeWriteHead(res, 404);
+            safeEnd(res, 'External ASS subtitle file missing');
+            return;
+          }
+          rawAss = fs.readFileSync(extPath, 'utf-8');
+        } else if (fs.existsSync(cachedFile)) {
+          rawAss = fs.readFileSync(cachedFile, 'utf-8');
+        } else {
+          const { stdout } = await execFileAsync(
+            'ffmpeg',
+            [
+              '-hide_banner',
+              '-loglevel',
+              'error',
+              '-i',
+              session.filePath,
+              '-vn',
+              '-an',
+              '-dn',
+              '-map',
+              `0:s:${track.subIndex}`,
+              '-c:s',
+              'copy',
+              '-f',
+              'ass',
+              'pipe:1',
+            ],
+            { timeout: 90000, maxBuffer: 32 * 1024 * 1024 }
+          );
+          rawAss = stdout;
+          if (rawAss && rawAss.trim()) {
+            try {
+              fs.mkdirSync(session.cacheDir, { recursive: true });
+              fs.writeFileSync(cachedFile, rawAss, 'utf-8');
+            } catch {
+              // ignore temp cache write errors
+            }
+          }
+        }
+
+        if (!rawAss || !rawAss.trim()) {
+          safeWriteHead(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          safeEnd(res, 'Empty ASS subtitle track');
+          return;
+        }
+        session.assCache.set(trackId, rawAss);
+      } catch (err) {
+        console.error('[MediaDuck Stream] Failed extracting raw ASS subtitle:', err);
+        safeWriteHead(res, 500, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+        });
+        safeEnd(res, 'Failed to extract ASS subtitle track');
+        return;
+      }
+    }
+
+    if (res.writableEnded || res.destroyed) return;
+    if (
+      safeWriteHead(res, 200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-cache',
+      })
+    ) {
+      safeEnd(res, rawAss);
     }
   }
 }

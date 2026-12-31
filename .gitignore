@@ -11,6 +11,7 @@ out/
 # Environment & Secrets
 .env
 .env.*
+!.env.example
 
 # Local Databases, Caches & User Data
 *.db

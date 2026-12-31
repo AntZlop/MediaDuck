@@ -307,6 +307,7 @@ export interface SubtitleTrackInfo {
   isDefault: boolean;
   isForced: boolean;
   isTextBased: boolean;
+  isAss: boolean;
   isBitmap: boolean;
   isExternal: boolean;
   label: string;
@@ -322,6 +323,7 @@ export interface LocalStreamSessionInfo {
   requiresVideoTranscode: boolean;
   preferredVideoEncoder: 'nvenc' | 'x264' | 'copy';
   canDirectPlay: boolean;
+  hasEmbeddedFonts: boolean;
   audioTracks: AudioTrackInfo[];
   subtitleTracks: SubtitleTrackInfo[];
 }

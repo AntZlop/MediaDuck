@@ -163,7 +163,8 @@ export interface ParsedEpisodeFilename {
 
 const SEASON_FOLDER_RX =
   /^(?:season|staffel|s)[\s._-]*(\d{1,3})(?:[\s._-]*(?:vol(?:ume)?\.?|disc|disk|part|bd|dvd)[\s._-]*(\d{1,3}))?$/i;
-const SPECIALS_FOLDER_RX = /^(?:specials|ova|ovas|extras)$/i;
+const SPECIALS_FOLDER_RX =
+  /^(?:specials?|ovas?|spin[\s._-]*offs?|extras|season[\s._-]*0+|staffel[\s._-]*0+|s0+)$/i;
 const DISC_VOLUME_FOLDER_RX =
   /^(?:disc|disk|vol(?:ume)?\.?|cd|dvd|bd|blu-?ray|part|box)[\s._-]*(\d{1,3})$/i;
 const EMBEDDED_SEASON_RX =
@@ -179,10 +180,11 @@ export function parseEpisodeFilename(
   const dirSegments = segments.slice(0, -1);
 
   let seasonFromDir: number | undefined;
+  let isSpecialsDir = false;
   let discFromDir: number | undefined;
   let showFromDir: string | undefined;
 
-  // Walk directory segments from leaf to root, peeling off Disc/Vol and Season folders
+  // Walk directory segments from leaf to root, peeling off Disc/Vol, Season, and Specials folders
   const remainingDirs = [...dirSegments];
   while (remainingDirs.length > 0) {
     const tail = remainingDirs[remainingDirs.length - 1].trim();
@@ -192,19 +194,34 @@ export function parseEpisodeFilename(
       remainingDirs.pop();
       continue;
     }
+    if (SPECIALS_FOLDER_RX.test(tail)) {
+      seasonFromDir = 0;
+      isSpecialsDir = true;
+      remainingDirs.pop();
+      continue;
+    }
     const seasonMatch = tail.match(SEASON_FOLDER_RX);
     if (seasonMatch) {
-      seasonFromDir = Number(seasonMatch[1]);
+      const parsedSeason = Number(seasonMatch[1]);
+      seasonFromDir = parsedSeason;
+      if (parsedSeason === 0) isSpecialsDir = true;
       if (seasonMatch[2]) discFromDir = discFromDir ?? Number(seasonMatch[2]);
       remainingDirs.pop();
       continue;
     }
-    if (SPECIALS_FOLDER_RX.test(tail)) {
-      seasonFromDir = 0;
-      remainingDirs.pop();
-      continue;
-    }
     break;
+  }
+
+  // Also detect nested Specials/OVA/Spin-Off/Season 0 subfolders (e.g., Show/Specials/Bonus/ep1.mkv)
+  if (!isSpecialsDir && remainingDirs.length > 1) {
+    for (let i = 1; i < remainingDirs.length; i++) {
+      const seg = remainingDirs[i].trim();
+      if (SPECIALS_FOLDER_RX.test(seg)) {
+        seasonFromDir = 0;
+        isSpecialsDir = true;
+        break;
+      }
+    }
   }
 
   if (remainingDirs.length > 0) {
@@ -222,6 +239,7 @@ export function parseEpisodeFilename(
     if (embeddedSeason && embeddedSeason.index !== undefined) {
       if (seasonFromDir === undefined) {
         seasonFromDir = Number(embeddedSeason[1]);
+        if (seasonFromDir === 0) isSpecialsDir = true;
       }
       if (embeddedSeason[2]) {
         discFromDir = discFromDir ?? Number(embeddedSeason[2]);
@@ -238,7 +256,7 @@ export function parseEpisodeFilename(
   const makeMkvTrackMatch = rawBaseName.match(/[\s._-]t(\d{2,3})(?=$|[\s._-])/i);
   const baseName = stripMakeMkvSuffixes(rawBaseName);
 
-  // Pattern 1: S01E02 or S01.E02 or S01 E02
+  // Pattern 1: S01E02 / S00E01 / S01.E02 / S01 E02
   let seasonNumber = seasonFromDir ?? 1;
   let episodeNumber = 1;
   let beforeToken = '';
@@ -249,35 +267,49 @@ export function parseEpisodeFilename(
   const xMatch = !seMatch
     ? baseName.match(/(?:^|[\s._-])(\d{1,2})x(\d{1,3})(?:[\s._-]|$)/i)
     : null;
-  const epOnlyMatch =
+  const specialEpMatch =
     !seMatch && !xMatch
+      ? baseName.match(/(?:^|[\s._-])(?:sp|special|ova)[\s._-]*(\d{1,3})(?:[\s._-]|$)/i)
+      : null;
+  const epOnlyMatch =
+    !seMatch && !xMatch && !specialEpMatch
       ? baseName.match(/(?:^|[\s._-])(?:ep?|episode|folge)[\s._-]*(\d{1,3})(?:[\s._-]|$)/i)
       : null;
 
   if (seMatch && seMatch.index !== undefined) {
-    seasonNumber = Number(seMatch[1]);
+    // Keep season 0 when explicitly placed inside a Specials/OVA/Spin-Off/Season 0 folder
+    // so files like Specials/Show - S01E01.mkv don't merge into Season 1 as duplicates.
+    seasonNumber = isSpecialsDir ? 0 : Number(seMatch[1]);
     episodeNumber = Number(seMatch[2]);
     beforeToken = baseName.slice(0, seMatch.index);
     afterToken = baseName.slice(seMatch.index + seMatch[0].length);
   } else if (xMatch && xMatch.index !== undefined) {
-    seasonNumber = Number(xMatch[1]);
+    seasonNumber = isSpecialsDir ? 0 : Number(xMatch[1]);
     episodeNumber = Number(xMatch[2]);
     beforeToken = baseName.slice(0, xMatch.index);
     afterToken = baseName.slice(xMatch.index + xMatch[0].length);
+  } else if (specialEpMatch && specialEpMatch.index !== undefined) {
+    seasonNumber = 0;
+    episodeNumber = Number(specialEpMatch[1]);
+    beforeToken = baseName.slice(0, specialEpMatch.index);
+    afterToken = baseName.slice(specialEpMatch.index + specialEpMatch[0].length);
   } else if (epOnlyMatch && epOnlyMatch.index !== undefined) {
     episodeNumber = Number(epOnlyMatch[1]);
     beforeToken = baseName.slice(0, epOnlyMatch.index);
     afterToken = baseName.slice(epOnlyMatch.index + epOnlyMatch[0].length);
   } else {
-    // Fallback: look for leading number like "01 - Pilot" or trailing number like "Show - 04"
+    // Fallback: look for leading number like "01 - Pilot", trailing number like "Show - 04", or bare number "04"
     const leadingNum = baseName.match(/^(\d{1,3})[\s._-]+(.+)$/);
     const trailingNum = !leadingNum ? baseName.match(/^(.+?)[\s._-]+(\d{1,3})$/) : null;
+    const bareNum = !leadingNum && !trailingNum ? baseName.match(/^(\d{1,3})$/) : null;
     if (leadingNum) {
       episodeNumber = Number(leadingNum[1]);
       afterToken = leadingNum[2];
     } else if (trailingNum && Number(trailingNum[2]) < 1900) {
       beforeToken = trailingNum[1];
       episodeNumber = Number(trailingNum[2]);
+    } else if (bareNum && Number(bareNum[1]) > 0) {
+      episodeNumber = Number(bareNum[1]);
     } else if (makeMkvTrackMatch) {
       episodeNumber = Number(makeMkvTrackMatch[1]) + 1;
       fromTrackFallback = true;

@@ -63,11 +63,19 @@ export function DetailView({
 
   const seasons = useMemo(() => {
     if (!show) return [];
-    const nums = Array.from(new Set(show.episodes.map((e) => e.seasonNumber))).sort(
-      (a, b) => a - b
-    );
+    const nums = Array.from(new Set(show.episodes.map((e) => e.seasonNumber))).sort((a, b) => {
+      if (a === 0) return 1;
+      if (b === 0) return -1;
+      return a - b;
+    });
     return nums;
   }, [show]);
+
+  const regularSeasonCount = useMemo(
+    () => seasons.filter((s) => s > 0).length,
+    [seasons]
+  );
+  const hasSpecials = useMemo(() => seasons.includes(0), [seasons]);
 
   const nextEpisode = useMemo(() => (show ? getNextEpisode(show) : undefined), [show]);
   const [selectedSeason, setSelectedSeason] = useState<number>(
@@ -77,7 +85,7 @@ export function DetailView({
 
   useEffect(() => {
     if (show && seasons.length > 0 && !seasons.includes(selectedSeason)) {
-      setSelectedSeason(nextEpisode?.seasonNumber ?? seasons[0]);
+      setSelectedSeason(nextEpisode?.seasonNumber ?? seasons[0] ?? 1);
     }
   }, [show, seasons, selectedSeason, nextEpisode]);
 
@@ -107,7 +115,13 @@ export function DetailView({
   const runtime = movie
     ? formatRuntime(movie.runtimeMinutes, movie.technical?.durationSeconds)
     : show
-    ? `${seasons.length} Season${seasons.length !== 1 ? 's' : ''} · ${show.episodes.length} Episodes`
+    ? regularSeasonCount > 0
+      ? `${regularSeasonCount} Season${regularSeasonCount !== 1 ? 's' : ''}${
+          hasSpecials ? ' + Specials' : ''
+        } · ${show.episodes.length} Episodes`
+      : hasSpecials
+      ? `Specials · ${show.episodes.length} Episodes`
+      : `${show.episodes.length} Episodes`
     : null;
 
   const fileSize = movie ? formatFileSize(movie.technical?.fileSizeBytes) : null;

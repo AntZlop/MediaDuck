@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import JASSUB from 'jassub';
 import {
   ArrowLeft,
   AudioLines,
@@ -109,6 +110,31 @@ function parseWebVtt(vtt: string): VttCue[] {
 
 type ActivePopover = 'audio' | 'subtitles' | 'settings' | null;
 
+// Cache the JASSUB worker script as a same-origin Blob URL per stream server base+token so
+// it works identically in Vite dev mode (http://) and packaged Electron (file:// / app.asar).
+let cachedJassubWorkerKey: string | null = null;
+let cachedJassubWorkerBlobUrl: string | null = null;
+
+async function getJassubWorkerBlobUrl(baseUrl: string, token: string): Promise<string> {
+  const key = `${baseUrl}|${token}`;
+  if (cachedJassubWorkerKey === key && cachedJassubWorkerBlobUrl) {
+    return cachedJassubWorkerBlobUrl;
+  }
+  const res = await fetch(`${baseUrl}/jassub/worker.js?token=${token}`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch JASSUB worker (${res.status})`);
+  }
+  const code = await res.text();
+  if (cachedJassubWorkerBlobUrl) {
+    URL.revokeObjectURL(cachedJassubWorkerBlobUrl);
+  }
+  cachedJassubWorkerBlobUrl = URL.createObjectURL(
+    new Blob([code], { type: 'text/javascript' })
+  );
+  cachedJassubWorkerKey = key;
+  return cachedJassubWorkerBlobUrl;
+}
+
 interface LocalVideoPlayerProps {
   playback: ActiveLocalPlayback;
   onToggleMinimize: (minimized: boolean) => void;
@@ -146,6 +172,8 @@ export function LocalVideoPlayer({
   const sessionRef = useRef<LocalStreamSessionInfo | null>(null);
   const activeSessionIdRef = useRef<string | null>(null);
   const switchingRef = useRef<boolean>(false);
+  const jassubRef = useRef<JASSUB | null>(null);
+  const jassubTimeOffsetRef = useRef<number>(0);
 
   const [session, setSession] = useState<LocalStreamSessionInfo | null>(null);
   const [loadingStream, setLoadingStream] = useState(true);
@@ -165,6 +193,7 @@ export function LocalVideoPlayer({
   const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [subtitleCues, setSubtitleCues] = useState<VttCue[]>([]);
   const [loadingSub, setLoadingSub] = useState(false);
+  const [jassubFailed, setJassubFailed] = useState(false);
 
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -199,6 +228,10 @@ export function LocalVideoPlayer({
       audioDelayMs === 0 &&
       burnBitmapSubIndex === null
   );
+
+  const useJassub = Boolean(session && selectedSubTrack?.isAss && !isPip && !jassubFailed);
+  const effectiveJassubTimeOffset = isDirectPlay ? 0 : Math.max(0, Math.floor(seekOffset));
+  jassubTimeOffsetRef.current = effectiveJassubTimeOffset;
 
   const showFeedback = useCallback((label: string) => {
     setFeedbackBadge(label);
@@ -268,6 +301,7 @@ export function LocalVideoPlayer({
     setAudioDelayMs(0);
     setSubtitleCues([]);
     setSelectedSubId(null);
+    setJassubFailed(false);
     setActivePopover(null);
     setSeekOffset(playback.startSeconds || 0);
     setCurrentTime(playback.startSeconds || 0);
@@ -417,11 +451,157 @@ export function LocalVideoPlayer({
     )}.vtt?${params.toString()}`;
   }, [session, selectedSubTrack, isDirectPlay, seekOffset]);
 
-  // Load & parse full unshifted WebVTT cues for crisp Cine-styled in-app rendering
+  // Reset JASSUB failure state when switching subtitle tracks or sessions
   useEffect(() => {
-    if (!session || !selectedSubTrack || !selectedSubTrack.isTextBased) {
+    setJassubFailed(false);
+  }, [session?.sessionId, selectedSubId]);
+
+  // Mount JASSUB (libass WASM) for native .ass / .ssa subtitle rendering with embedded MKV fonts
+  useEffect(() => {
+    if (!useJassub || !session || !selectedSubTrack) {
+      if (jassubRef.current) {
+        const prev = jassubRef.current;
+        jassubRef.current = null;
+        void prev.destroy().catch(() => {});
+      }
+      return;
+    }
+
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+
+    let cancelled = false;
+    let instance: JASSUB | null = null;
+    setLoadingSub(true);
+    setSubtitleCues([]);
+
+    const assUrl = `${session.baseUrl}/subtitles/${session.sessionId}/${encodeURIComponent(
+      selectedSubTrack.id
+    )}.ass?token=${session.token}`;
+    const fontsManifestUrl = `${session.baseUrl}/fonts/${session.sessionId}?token=${session.token}`;
+
+    void (async () => {
+      try {
+        const [workerBlobUrl, assRes, fontsData] = await Promise.all([
+          getJassubWorkerBlobUrl(session.baseUrl, session.token),
+          fetch(assUrl),
+          session.hasEmbeddedFonts
+            ? fetch(fontsManifestUrl)
+                .then((r) => (r.ok ? (r.json() as Promise<{ fonts?: string[] }>) : { fonts: [] }))
+                .catch(() => ({ fonts: [] as string[] }))
+            : Promise.resolve({ fonts: [] as string[] }),
+        ]);
+
+        if (!assRes.ok) {
+          throw new Error(`ASS extraction failed (${assRes.status})`);
+        }
+        const subContent = await assRes.text();
+        if (cancelled) return;
+
+        const targetVideo = videoRef.current;
+        if (!targetVideo || !subContent.trim()) {
+          setLoadingSub(false);
+          return;
+        }
+
+        const tokenParam = `token=${session.token}`;
+        const defaultFontUrl = `${session.baseUrl}/jassub/default.woff2?${tokenParam}`;
+
+        instance = new JASSUB({
+          video: targetVideo,
+          subContent,
+          timeOffset: jassubTimeOffsetRef.current,
+          workerUrl: workerBlobUrl,
+          wasmUrl: `${session.baseUrl}/jassub/jassub-worker.wasm?${tokenParam}`,
+          modernWasmUrl: `${session.baseUrl}/jassub/jassub-worker-modern.wasm?${tokenParam}`,
+          wasmWorkerUrl: `${session.baseUrl}/jassub/jassub-worker.js?${tokenParam}`,
+          modernWasmWorkerUrl: `${session.baseUrl}/jassub/jassub-worker-modern.js?${tokenParam}`,
+          fonts: fontsData.fonts ?? [],
+          availableFonts: {
+            'liberation sans': defaultFontUrl,
+          },
+          defaultFont: 'liberation sans',
+          queryFonts: 'local',
+        });
+
+        // Layer the JASSUB canvas above <video> and below interactive player controls (z-20)
+        if (instance._canvas) {
+          instance._canvas.style.zIndex = '10';
+          instance._canvas.style.pointerEvents = 'none';
+        }
+
+        jassubRef.current = instance;
+        await instance.ready;
+
+        if (cancelled) {
+          jassubRef.current = null;
+          void instance.destroy().catch(() => {});
+          return;
+        }
+
+        instance.timeOffset = jassubTimeOffsetRef.current;
+        void instance.resize(true).catch(() => {});
+        setLoadingSub(false);
+      } catch (err) {
+        if (cancelled) return;
+        console.warn('[MediaDuck] JASSUB failed, falling back to WebVTT renderer:', err);
+        if (instance) {
+          void instance.destroy().catch(() => {});
+          if (jassubRef.current === instance) jassubRef.current = null;
+        }
+        setLoadingSub(false);
+        setJassubFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      const toDestroy = instance ?? jassubRef.current;
+      if (jassubRef.current === toDestroy) {
+        jassubRef.current = null;
+      }
+      if (toDestroy) {
+        void toDestroy.destroy().catch(() => {});
+      }
+    };
+  }, [useJassub, session, selectedSubTrack]);
+
+  // Keep JASSUB's timeOffset synced with FFmpeg remux/transcode seekOffset
+  useEffect(() => {
+    const inst = jassubRef.current;
+    if (!inst) return;
+    inst.timeOffset = effectiveJassubTimeOffset;
+  }, [effectiveJassubTimeOffset]);
+
+  // Keep JASSUB canvas sized accurately across window resize, fullscreen, and mini-player transitions
+  useEffect(() => {
+    if (!useJassub) return;
+    const triggerResize = () => {
+      const inst = jassubRef.current;
+      if (!inst) return;
+      void inst.ready
+        .then(() => inst.resize(true))
+        .catch(() => {});
+    };
+
+    window.addEventListener('resize', triggerResize);
+    document.addEventListener('fullscreenchange', triggerResize);
+    const rafId = window.requestAnimationFrame(triggerResize);
+    const settleTimer = window.setTimeout(triggerResize, 260);
+
+    return () => {
+      window.removeEventListener('resize', triggerResize);
+      document.removeEventListener('fullscreenchange', triggerResize);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+    };
+  }, [useJassub, isFullscreen, playback.minimized]);
+
+  // Load & parse full unshifted WebVTT cues for plain .srt/.vtt tracks (or if JASSUB falls back)
+  useEffect(() => {
+    if (!session || !selectedSubTrack || !selectedSubTrack.isTextBased || useJassub) {
       setSubtitleCues([]);
-      setLoadingSub(false);
+      if (!useJassub) setLoadingSub(false);
       return;
     }
 
@@ -451,27 +631,32 @@ export function LocalVideoPlayer({
     return () => {
       cancelled = true;
     };
-  }, [session, selectedSubTrack, onNotify]);
+  }, [session, selectedSubTrack, useJassub, onNotify]);
 
-  // Keep native HTML5 <track> showing in Desktop PiP (or if JS cue list is empty), hidden when Cine overlay renders
+  // Keep native HTML5 <track> showing only in Desktop PiP (or non-ASS fallback if JS cues empty),
+  // strictly hidden whenever JASSUB or the in-app WebVTT overlay renders
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !v.textTracks) return;
     const showNative = Boolean(
-      selectedSubTrack?.isTextBased && (isPip || subtitleCues.length === 0)
+      selectedSubTrack?.isTextBased &&
+        !useJassub &&
+        (isPip || subtitleCues.length === 0)
     );
     for (let i = 0; i < v.textTracks.length; i++) {
       v.textTracks[i].mode = showNative ? 'showing' : 'hidden';
     }
-  }, [nativeTrackUrl, selectedSubTrack, isPip, subtitleCues.length]);
+  }, [nativeTrackUrl, selectedSubTrack, useJassub, isPip, subtitleCues.length]);
 
-  // Active Cine-style subtitle cue synced to actual timeline time
+  // Active fallback WebVTT subtitle cue synced to actual timeline time
   const activeSubtitleText = useMemo(() => {
-    if (!selectedSubTrack?.isTextBased || subtitleCues.length === 0 || isPip) return '';
+    if (!selectedSubTrack?.isTextBased || useJassub || subtitleCues.length === 0 || isPip) {
+      return '';
+    }
     const t = currentTime;
     const matched = subtitleCues.filter((c) => t >= c.start && t <= c.end);
     return matched.map((c) => c.text).join('\n');
-  }, [selectedSubTrack, subtitleCues, currentTime, isPip]);
+  }, [selectedSubTrack, useJassub, subtitleCues, currentTime, isPip]);
 
   // Apply volume, muted, playbackRate to <video>
   useEffect(() => {
@@ -779,6 +964,12 @@ export function LocalVideoPlayer({
     v.volume = volume;
     v.muted = muted;
     v.playbackRate = playbackRate;
+    if (jassubRef.current) {
+      jassubRef.current.timeOffset = jassubTimeOffsetRef.current;
+      void jassubRef.current.ready
+        .then(() => jassubRef.current?.resize(true))
+        .catch(() => {});
+    }
     void v.play().catch(() => {});
   };
 
@@ -1011,7 +1202,7 @@ export function LocalVideoPlayer({
         </div>
       )}
 
-      {/* Synced Cine-Style Text Subtitles (in-app) */}
+      {/* Synced Fallback WebVTT Text Subtitles (for plain .srt/.vtt tracks) */}
       {activeSubtitleText && !streamError && (
         <div
           className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6 transition-all duration-200 ${
@@ -1023,12 +1214,19 @@ export function LocalVideoPlayer({
           }`}
         >
           <div
-            className={`max-w-4xl text-center whitespace-pre-line font-medium text-white rounded-xl bg-black/65 backdrop-blur-sm shadow-lg ${
+            className={`max-w-5xl text-center whitespace-pre-line font-semibold text-white bg-transparent ${
               isMinimized
-                ? 'px-2.5 py-1 text-[11px] leading-snug'
-                : 'px-4 py-2 text-lg sm:text-2xl leading-snug tracking-tight'
+                ? 'px-2 py-0.5 text-xs leading-snug'
+                : 'px-3 py-1 text-xl sm:text-3xl leading-snug tracking-tight'
             }`}
-            style={{ textShadow: '0 2px 6px rgba(0,0,0,0.95)' }}
+            style={{
+              WebkitTextStroke: isMinimized
+                ? '0.75px rgba(0,0,0,0.95)'
+                : '1.75px rgba(0,0,0,0.95)',
+              paintOrder: 'stroke fill',
+              textShadow:
+                '0 2px 4px rgba(0,0,0,0.95), 0 0 10px rgba(0,0,0,0.75), 1px 1px 0 rgba(0,0,0,0.95), -1px -1px 0 rgba(0,0,0,0.95), 1px -1px 0 rgba(0,0,0,0.95), -1px 1px 0 rgba(0,0,0,0.95)',
+            }}
           >
             {activeSubtitleText}
           </div>
