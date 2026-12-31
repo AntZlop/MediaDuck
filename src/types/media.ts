@@ -414,7 +414,36 @@ export interface DiscordRpcStatus {
   lastCheckedAt: number;
 }
 
+export interface AppUpdateInfo {
+  version: string;
+  releaseNotes: string;
+  releaseDate?: string;
+  releaseName?: string;
+}
+
+export interface UpdateDownloadProgress {
+  percent: number;
+  bytesPerSecond?: number;
+  transferred?: number;
+  total?: number;
+}
+
+export interface UpdateErrorEvent {
+  message: string;
+  manual: boolean;
+}
+
+export interface UpdateCheckResult {
+  ok: boolean;
+  status: 'available' | 'up-to-date' | 'dev-mode' | 'error';
+  currentVersion: string;
+  update?: AppUpdateInfo;
+  error?: string;
+}
+
 export interface SystemCapabilities {
+  appVersion: string;
+  isPackaged: boolean;
   hasMpv: boolean;
   hasFfprobe: boolean;
   hasFfmpeg: boolean;
@@ -553,10 +582,22 @@ export interface MediaDuckAPI {
   clearImageCache: () => Promise<{ clearedBytes: number }>;
   clearStreamingData: () => Promise<{ ok: boolean }>;
   revealInFileManager: (filePath: string) => Promise<void>;
+  getAppVersion: () => Promise<string>;
+  checkForUpdates: () => Promise<UpdateCheckResult>;
+  downloadUpdate: () => Promise<{ ok: boolean; error?: string }>;
+  installUpdate: () => Promise<void>;
+  getReleaseNotesForVersion: (version: string) => Promise<AppUpdateInfo | null>;
   onScanProgress: (callback: (event: ScanProgressEvent) => void) => () => void;
   onPlaybackStatus: (callback: (event: PlaybackStatusEvent) => void) => () => void;
   onLibraryUpdated: (callback: (db: LibraryDatabase) => void) => () => void;
   onAppNavigation: (callback: (direction: 'back' | 'forward') => void) => () => void;
+  onUpdateAvailable: (callback: (info: AppUpdateInfo) => void) => () => void;
+  onUpdateNotAvailable: (
+    callback: (info: { version: string; manual: boolean }) => void
+  ) => () => void;
+  onDownloadProgress: (callback: (progress: UpdateDownloadProgress) => void) => () => void;
+  onUpdateDownloaded: (callback: (info: AppUpdateInfo) => void) => () => void;
+  onUpdateError: (callback: (event: UpdateErrorEvent) => void) => () => void;
 }
 
 declare global {

@@ -67,7 +67,12 @@ export default defineConfig({
             outDir: 'dist-electron',
             sourcemap: false,
             rollupOptions: {
-              external: ['electron', '@ghostery/adblocker-electron', 'cross-fetch'],
+              external: [
+                'electron',
+                'electron-updater',
+                '@ghostery/adblocker-electron',
+                'cross-fetch',
+              ],
             },
           },
         },

@@ -60,6 +60,8 @@ const noopUnsub = () => () => {};
 const webFallbackApi: MediaDuckAPI = {
   getLibrary: async () => FALLBACK_DB,
   getCapabilities: async (): Promise<SystemCapabilities> => ({
+    appVersion: '0.0.0',
+    isPackaged: false,
     hasMpv: false,
     hasFfprobe: false,
     hasFfmpeg: false,
@@ -176,10 +178,25 @@ const webFallbackApi: MediaDuckAPI = {
   revealInFileManager: async () => {
     throw bridgeUnavailableError();
   },
+  getAppVersion: async () => '0.0.0',
+  checkForUpdates: async () => ({
+    ok: false,
+    status: 'dev-mode',
+    currentVersion: '0.0.0',
+    error: BRIDGE_UNAVAILABLE_MSG,
+  }),
+  downloadUpdate: async () => ({ ok: false, error: BRIDGE_UNAVAILABLE_MSG }),
+  installUpdate: async () => {},
+  getReleaseNotesForVersion: async () => null,
   onScanProgress: noopUnsub,
   onPlaybackStatus: noopUnsub,
   onLibraryUpdated: noopUnsub,
   onAppNavigation: noopUnsub,
+  onUpdateAvailable: noopUnsub,
+  onUpdateNotAvailable: noopUnsub,
+  onDownloadProgress: noopUnsub,
+  onUpdateDownloaded: noopUnsub,
+  onUpdateError: noopUnsub,
 };
 
 export const isElectronBridgeAvailable =

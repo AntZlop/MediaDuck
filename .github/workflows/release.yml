@@ -19,10 +19,15 @@ jobs:
         include:
           - os: ubuntu-latest
             script: dist:linux
-            artifact_glob: release/*.AppImage
+            artifact_glob: |
+              release/*.AppImage
+              release/latest-linux.yml
           - os: windows-latest
             script: dist:win
-            artifact_glob: release/*.exe
+            artifact_glob: |
+              release/*.exe
+              release/*.blockmap
+              release/latest.yml
 
     steps:
       - name: Checkout repository
@@ -75,5 +80,7 @@ jobs:
           files: |
             release-artifacts/*.AppImage
             release-artifacts/*.exe
+            release-artifacts/*.blockmap
+            release-artifacts/latest*.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

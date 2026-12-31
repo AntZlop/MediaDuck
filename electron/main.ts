@@ -53,6 +53,7 @@ import {
   searchStreamCatalog,
   searchTmdb,
 } from './services/tmdb';
+import { AppUpdaterService } from './services/updater';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,6 +91,7 @@ let scanner: LibraryScanner;
 let mpvPlayer: MpvPlayerService;
 let localStreamServer: LocalStreamServer;
 let discordRpc: DiscordRpcService;
+let appUpdater: AppUpdaterService;
 let widevineReady = false;
 let widevineInfo = 'Unavailable (stock Electron)';
 
@@ -223,6 +225,8 @@ function registerIpcHandlers(): void {
       checkFfmpegAvailable(),
     ]);
     return {
+      appVersion: app.getVersion(),
+      isPackaged: app.isPackaged,
       hasMpv,
       hasFfprobe,
       hasFfmpeg,
@@ -1398,6 +1402,20 @@ function registerIpcHandlers(): void {
   ipcMain.handle('system:revealFile', (_ev, filePath: string) => {
     shell.showItemInFolder(filePath);
   });
+
+  ipcMain.handle('updater:getVersion', () => app.getVersion());
+
+  ipcMain.handle('check-for-updates', () => appUpdater.checkForUpdates(true));
+
+  ipcMain.handle('download-update', () => appUpdater.downloadUpdate());
+
+  ipcMain.handle('install-update', () => {
+    appUpdater.installUpdate();
+  });
+
+  ipcMain.handle('updater:getReleaseNotes', (_ev, version: string) =>
+    appUpdater.fetchReleaseNotesForVersion(version)
+  );
 }
 
 app.setName('MediaDuck');
@@ -1420,6 +1438,13 @@ app.whenReady().then(() => {
     (ev) => sendToRenderer('playback:status', ev),
     () => sendToRenderer('library:updated', db.getData())
   );
+  appUpdater = new AppUpdaterService({
+    onUpdateAvailable: (info) => sendToRenderer('update-available', info),
+    onUpdateNotAvailable: (info) => sendToRenderer('update-not-available', info),
+    onDownloadProgress: (progress) => sendToRenderer('download-progress', progress),
+    onUpdateDownloaded: (info) => sendToRenderer('update-downloaded', info),
+    onUpdateError: (event) => sendToRenderer('update-error', event),
+  });
 
   protocol.handle('mediaduck-img', (request) => {
     const filePath = imageCache.resolveProtocolPath(request.url);
@@ -1441,6 +1466,7 @@ app.whenReady().then(() => {
     });
     void initWidevineComponents();
     discordRpc.configure(Boolean(settings.discordRpcEnabled), settings.discordClientId);
+    appUpdater.scheduleStartupCheck(5000);
     console.timeLog('[Startup]', 'background-init');
   };
 
@@ -1475,6 +1501,7 @@ app.on('before-quit', () => {
     deferredStartupTimer = null;
   }
   db?.flush();
+  appUpdater?.dispose();
   localStreamServer?.stop();
   discordRpc?.clearAndDisconnect();
   void flushStreamingCookies();

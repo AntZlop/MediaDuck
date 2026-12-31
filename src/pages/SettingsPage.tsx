@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  ArrowDownToLine,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -24,6 +25,7 @@ import {
   MonitorPlay,
   Palette,
   RefreshCw,
+  RotateCw,
   Save,
   Shield,
   Sparkles,
@@ -36,11 +38,13 @@ import {
 import type {
   AppSettings,
   AppThemeId,
+  AppUpdateInfo,
   DiscordRpcStatus,
   MediaType,
   ScanProgressEvent,
   SystemCapabilities,
   UiDensity,
+  UpdateDownloadProgress,
 } from '../types/media';
 import { extractErrorMessage, formatFileSize, mediaDuckApi } from '../services/api';
 import { DuckLogo } from '../components/DuckLogo';
@@ -51,6 +55,23 @@ interface SettingsPageProps {
   settings: AppSettings;
   lastScanAt?: number;
   scanProgress: ScanProgressEvent;
+  appVersion: string;
+  updateStage:
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'downloading'
+    | 'downloaded'
+    | 'up-to-date'
+    | 'dev-mode'
+    | 'error';
+  updateInfo: AppUpdateInfo | null;
+  downloadProgress: UpdateDownloadProgress | null;
+  updateError: string | null;
+  onCheckForUpdates: () => Promise<void>;
+  onDownloadUpdate: () => Promise<void>;
+  onInstallUpdate: () => void;
+  onOpenWhatsNew: () => Promise<void>;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onAddFolder: (folderPath: string, type: MediaType) => Promise<void>;
   onRemoveFolder: (folderId: string) => Promise<void>;
@@ -216,6 +237,15 @@ export function SettingsPage({
   settings,
   lastScanAt,
   scanProgress,
+  appVersion,
+  updateStage,
+  updateInfo,
+  downloadProgress,
+  updateError,
+  onCheckForUpdates,
+  onDownloadUpdate,
+  onInstallUpdate,
+  onOpenWhatsNew,
   onSaveSettings,
   onAddFolder,
   onRemoveFolder,
@@ -236,6 +266,9 @@ export function SettingsPage({
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
   const [saving, setSaving] = useState(false);
   const [clearingStreaming, setClearingStreaming] = useState(false);
+  const [loadingWhatsNew, setLoadingWhatsNew] = useState(false);
+
+  const displayVersion = appVersion || capabilities?.appVersion || '1.0.1';
 
   useEffect(() => {
     setDraft(settings);
@@ -1578,17 +1611,17 @@ export function SettingsPage({
                         <div className="flex items-center gap-2.5">
                           <h2 className="text-xl font-bold text-white tracking-tight">MediaDuck</h2>
                           <span className="md-sketch-badge px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/15 text-amber-300 border border-amber-400/35">
-                            v1.0.0
+                            v{displayVersion}
                           </span>
                         </div>
                         <p className="text-xs text-zinc-400 mt-1">
-                          Serverless local media library & unified streaming hub for Linux
+                          Serverless local media library & unified streaming hub for Linux & Windows
                         </p>
                       </div>
                     </div>
 
                     <a
-                      href="https://github.com/your-username/mediaduck"
+                      href="https://github.com/AntZlop/MediaDuck"
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl glass-pill text-xs font-semibold text-zinc-200 hover:text-amber-300 transition-colors"
@@ -1597,6 +1630,134 @@ export function SettingsPage({
                       GitHub Repository
                       <ExternalLink className="w-3.5 h-3.5 opacity-60" />
                     </a>
+                  </div>
+
+                  {/* Software Updates Panel */}
+                  <div className="p-4 sm:p-5 rounded-2xl bg-zinc-950/60 border border-white/[0.08] space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-zinc-100">Software Updates</h3>
+                        <p className="text-xs text-zinc-400 mt-0.5">
+                          Current version:{' '}
+                          <span className="font-mono text-zinc-200">v{displayVersion}</span> ·
+                          Automatic GitHub Releases updater
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={loadingWhatsNew}
+                          onClick={async () => {
+                            setLoadingWhatsNew(true);
+                            try {
+                              await onOpenWhatsNew();
+                            } finally {
+                              setLoadingWhatsNew(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl glass-pill text-xs font-semibold text-zinc-200 hover:text-amber-300 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {loadingWhatsNew ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                          )}
+                          What&apos;s New
+                        </button>
+
+                        {updateStage === 'downloaded' && updateInfo ? (
+                          <button
+                            type="button"
+                            onClick={onInstallUpdate}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold shadow-[0_6px_20px_-6px_rgba(245,158,11,0.55)] transition-all cursor-pointer"
+                          >
+                            <RotateCw className="w-3.5 h-3.5" />
+                            Restart & Update (v{updateInfo.version})
+                          </button>
+                        ) : updateStage === 'available' && updateInfo ? (
+                          <button
+                            type="button"
+                            onClick={() => void onDownloadUpdate()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold shadow-[0_6px_20px_-6px_rgba(245,158,11,0.55)] transition-all cursor-pointer"
+                          >
+                            <ArrowDownToLine className="w-3.5 h-3.5" />
+                            Download v{updateInfo.version}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={updateStage === 'checking' || updateStage === 'downloading'}
+                            onClick={() => void onCheckForUpdates()}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-bold shadow-[0_6px_20px_-6px_rgba(245,158,11,0.55)] transition-all cursor-pointer disabled:opacity-55 disabled:cursor-default"
+                          >
+                            {updateStage === 'checking' || updateStage === 'downloading' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="w-3.5 h-3.5" />
+                            )}
+                            {updateStage === 'checking'
+                              ? 'Checking...'
+                              : updateStage === 'downloading'
+                              ? `Downloading ${Math.round(downloadProgress?.percent ?? 0)}%`
+                              : 'Check for Updates'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {updateStage === 'downloading' && (
+                      <div className="space-y-1.5">
+                        <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-amber-400 transition-all duration-200"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, Math.round(downloadProgress?.percent ?? 0)))}%`,
+                            }}
+                          />
+                        </div>
+                        <p className="text-[11px] font-mono text-zinc-400">
+                          Downloading v{updateInfo?.version ?? '...'} —{' '}
+                          {Math.min(100, Math.max(0, Math.round(downloadProgress?.percent ?? 0)))}%
+                        </p>
+                      </div>
+                    )}
+
+                    {updateStage === 'up-to-date' && (
+                      <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        You&apos;re running the latest version (v{displayVersion}).
+                      </p>
+                    )}
+
+                    {updateStage === 'dev-mode' && (
+                      <p className="text-xs text-zinc-400 flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                        Automatic updates are disabled in development mode. Test using a packaged
+                        AppImage or Windows installer.
+                      </p>
+                    )}
+
+                    {updateStage === 'available' && updateInfo && (
+                      <p className="text-xs text-amber-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        New version available: v{updateInfo.version}. Click Download to get it.
+                      </p>
+                    )}
+
+                    {updateStage === 'downloaded' && updateInfo && (
+                      <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        v{updateInfo.version} is downloaded and ready to install on restart.
+                      </p>
+                    )}
+
+                    {updateStage === 'error' && updateError && (
+                      <p className="text-xs text-red-400 flex items-center gap-1.5">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        {updateError}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-2">

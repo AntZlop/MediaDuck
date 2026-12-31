@@ -1,12 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppSettings,
+  AppUpdateInfo,
   LibraryDatabase,
   MediaDuckAPI,
   MediaType,
   PlaybackStatusEvent,
   PlayMediaRequest,
   ScanProgressEvent,
+  UpdateDownloadProgress,
+  UpdateErrorEvent,
 } from '../src/types/media';
 
 const api: MediaDuckAPI = {
@@ -56,6 +59,12 @@ const api: MediaDuckAPI = {
   clearImageCache: () => ipcRenderer.invoke('cache:clear'),
   clearStreamingData: () => ipcRenderer.invoke('streaming:clearData'),
   revealInFileManager: (filePath: string) => ipcRenderer.invoke('system:revealFile', filePath),
+  getAppVersion: () => ipcRenderer.invoke('updater:getVersion'),
+  checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('download-update'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  getReleaseNotesForVersion: (version: string) =>
+    ipcRenderer.invoke('updater:getReleaseNotes', version),
 
   onScanProgress: (callback: (event: ScanProgressEvent) => void) => {
     const listener = (_: Electron.IpcRendererEvent, event: ScanProgressEvent) => callback(event);
@@ -80,6 +89,40 @@ const api: MediaDuckAPI = {
       callback(direction);
     ipcRenderer.on('app:navigate', listener);
     return () => ipcRenderer.removeListener('app:navigate', listener);
+  },
+
+  onUpdateAvailable: (callback: (info: AppUpdateInfo) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, info: AppUpdateInfo) => callback(info);
+    ipcRenderer.on('update-available', listener);
+    return () => ipcRenderer.removeListener('update-available', listener);
+  },
+
+  onUpdateNotAvailable: (callback: (info: { version: string; manual: boolean }) => void) => {
+    const listener = (
+      _: Electron.IpcRendererEvent,
+      info: { version: string; manual: boolean }
+    ) => callback(info);
+    ipcRenderer.on('update-not-available', listener);
+    return () => ipcRenderer.removeListener('update-not-available', listener);
+  },
+
+  onDownloadProgress: (callback: (progress: UpdateDownloadProgress) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, progress: UpdateDownloadProgress) =>
+      callback(progress);
+    ipcRenderer.on('download-progress', listener);
+    return () => ipcRenderer.removeListener('download-progress', listener);
+  },
+
+  onUpdateDownloaded: (callback: (info: AppUpdateInfo) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, info: AppUpdateInfo) => callback(info);
+    ipcRenderer.on('update-downloaded', listener);
+    return () => ipcRenderer.removeListener('update-downloaded', listener);
+  },
+
+  onUpdateError: (callback: (event: UpdateErrorEvent) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, event: UpdateErrorEvent) => callback(event);
+    ipcRenderer.on('update-error', listener);
+    return () => ipcRenderer.removeListener('update-error', listener);
   },
 };
 

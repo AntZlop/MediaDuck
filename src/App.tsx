@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import type {
   AppSettings,
+  AppUpdateInfo,
   EpisodeItem,
   LibraryDatabase,
   MediaType,
@@ -12,6 +13,7 @@ import type {
   StreamSourceId,
   StreamTitleDetails,
   TvShowItem,
+  UpdateDownloadProgress,
   WatchlistItem,
 } from './types/media';
 import {
@@ -30,6 +32,7 @@ import { SavedStreamCard } from './components/SavedStreamCard';
 import { type NavTab, Sidebar, TopBar } from './components/Sidebar';
 import { StreamDetailView } from './components/StreamDetailView';
 import { ToastContainer, type ToastMessage } from './components/ToastContainer';
+import { UpdateModal, type UpdatePopupStage } from './components/UpdateModal';
 import {
   type ActiveStreamSession,
   WebviewPlayer,
@@ -61,6 +64,36 @@ const INITIAL_PLAYBACK: PlaybackStatusEvent = {
   durationSeconds: 0,
 };
 
+const LAST_SEEN_VERSION_KEY = 'mediaduck:lastSeenVersion';
+const PENDING_RELEASE_NOTES_KEY = 'mediaduck:pendingReleaseNotes';
+const RELEASE_NOTES_CACHE_PREFIX = 'mediaduck:releaseNotes:';
+
+function normalizeVersionStr(v: string): string {
+  return v.trim().replace(/^v/i, '');
+}
+
+function readCachedReleaseNotes(version: string): AppUpdateInfo | null {
+  try {
+    const clean = normalizeVersionStr(version);
+    const raw = localStorage.getItem(`${RELEASE_NOTES_CACHE_PREFIX}${clean}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AppUpdateInfo;
+    if (parsed && typeof parsed.version === 'string') return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedReleaseNotes(info: AppUpdateInfo): void {
+  try {
+    const clean = normalizeVersionStr(info.version);
+    localStorage.setItem(`${RELEASE_NOTES_CACHE_PREFIX}${clean}`, JSON.stringify(info));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function App() {
   const [db, setDb] = useState<LibraryDatabase | null>(null);
   const [history, setHistory] = useState<RouteView[]>([{ kind: 'tab', tab: 'home' }]);
@@ -71,6 +104,22 @@ export function App() {
   const [activeLocalPlayer, setActiveLocalPlayer] = useState<ActiveLocalPlayback | null>(null);
   const [activeStreamSession, setActiveStreamSession] = useState<ActiveStreamSession | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [appVersion, setAppVersion] = useState<string>('');
+  const [updateStage, setUpdateStage] = useState<
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'downloading'
+    | 'downloaded'
+    | 'up-to-date'
+    | 'dev-mode'
+    | 'error'
+  >('idle');
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<UpdateDownloadProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updatePopupVisible, setUpdatePopupVisible] = useState(false);
+  const [whatsNewInfo, setWhatsNewInfo] = useState<AppUpdateInfo | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const toastTimersRef = useRef<Set<number>>(new Set());
 
@@ -193,6 +242,216 @@ export function App() {
       unsubNav();
     };
   }, [goBack, goForward, pushToast]);
+
+  // App version, "What's New" post-update check, and electron-updater IPC events
+  useEffect(() => {
+    let cancelled = false;
+
+    void mediaDuckApi
+      .getAppVersion()
+      .then(async (rawVersion) => {
+        if (cancelled) return;
+        const current = normalizeVersionStr(rawVersion || '');
+        if (!current || current === '0.0.0') return;
+        setAppVersion(current);
+
+        let lastSeen: string | null = null;
+        try {
+          lastSeen = localStorage.getItem(LAST_SEEN_VERSION_KEY);
+        } catch {
+          return;
+        }
+
+        if (!lastSeen) {
+          try {
+            localStorage.setItem(LAST_SEEN_VERSION_KEY, current);
+          } catch {
+            // ignore storage errors
+          }
+          return;
+        }
+
+        if (normalizeVersionStr(lastSeen) !== current) {
+          // Record immediately so What's New only displays once for this version
+          try {
+            localStorage.setItem(LAST_SEEN_VERSION_KEY, current);
+          } catch {
+            // ignore storage errors
+          }
+
+          let notesInfo: AppUpdateInfo | null = null;
+          try {
+            const pendingRaw = localStorage.getItem(PENDING_RELEASE_NOTES_KEY);
+            if (pendingRaw) {
+              const parsed = JSON.parse(pendingRaw) as AppUpdateInfo;
+              if (parsed && normalizeVersionStr(parsed.version) === current) {
+                notesInfo = parsed;
+              }
+              localStorage.removeItem(PENDING_RELEASE_NOTES_KEY);
+            }
+          } catch {
+            // ignore storage errors
+          }
+
+          if (!notesInfo) {
+            notesInfo = readCachedReleaseNotes(current);
+          }
+
+          if (!notesInfo) {
+            notesInfo = await mediaDuckApi
+              .getReleaseNotesForVersion(current)
+              .catch(() => null);
+          }
+
+          if (cancelled) return;
+
+          const resolved: AppUpdateInfo = notesInfo ?? {
+            version: current,
+            releaseNotes: '',
+          };
+          if (resolved.releaseNotes) {
+            writeCachedReleaseNotes(resolved);
+          }
+          setWhatsNewInfo(resolved);
+        }
+      })
+      .catch(() => {});
+
+    const unsubAvailable = mediaDuckApi.onUpdateAvailable((info) => {
+      setUpdateInfo(info);
+      setUpdateStage('available');
+      setUpdateError(null);
+      setUpdatePopupVisible(true);
+    });
+
+    const unsubNotAvailable = mediaDuckApi.onUpdateNotAvailable(({ manual }) => {
+      if (manual) {
+        setUpdateStage('up-to-date');
+        setUpdateError(null);
+      }
+    });
+
+    const unsubProgress = mediaDuckApi.onDownloadProgress((progress) => {
+      setUpdateStage('downloading');
+      setDownloadProgress(progress);
+    });
+
+    const unsubDownloaded = mediaDuckApi.onUpdateDownloaded((info) => {
+      setUpdateInfo(info);
+      setUpdateStage('downloaded');
+      setDownloadProgress({ percent: 100 });
+      setUpdateError(null);
+      setUpdatePopupVisible(true);
+      try {
+        localStorage.setItem(PENDING_RELEASE_NOTES_KEY, JSON.stringify(info));
+      } catch {
+        // ignore storage errors
+      }
+      if (info.releaseNotes) {
+        writeCachedReleaseNotes(info);
+      }
+    });
+
+    const unsubError = mediaDuckApi.onUpdateError(({ message, manual }) => {
+      if (!manual) return;
+      setUpdateStage('error');
+      setUpdateError(message);
+      pushToast('error', `Update check failed: ${message}`);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubAvailable();
+      unsubNotAvailable();
+      unsubProgress();
+      unsubDownloaded();
+      unsubError();
+    };
+  }, [pushToast]);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    setUpdateStage('checking');
+    setUpdateError(null);
+    try {
+      const result = await mediaDuckApi.checkForUpdates();
+      if (result.currentVersion) {
+        setAppVersion(normalizeVersionStr(result.currentVersion));
+      }
+      if (result.status === 'dev-mode') {
+        setUpdateStage('dev-mode');
+        pushToast(
+          'info',
+          `Auto-updates are only available in packaged builds (v${result.currentVersion}).`
+        );
+      } else if (result.status === 'available' && result.update) {
+        setUpdateInfo(result.update);
+        setUpdateStage((prev) => (prev === 'downloaded' ? 'downloaded' : 'available'));
+        setUpdatePopupVisible(true);
+      } else if (result.status === 'up-to-date') {
+        setUpdateStage('up-to-date');
+        pushToast('success', `MediaDuck v${result.currentVersion} is up to date.`);
+      } else if (result.status === 'error') {
+        const msg = result.error || 'Could not check for updates.';
+        setUpdateStage('error');
+        setUpdateError(msg);
+      }
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Could not check for updates.');
+      setUpdateStage('error');
+      setUpdateError(msg);
+      pushToast('error', msg);
+    }
+  }, [pushToast]);
+
+  const handleDownloadUpdate = useCallback(async () => {
+    setUpdateStage('downloading');
+    setDownloadProgress({ percent: 0 });
+    setUpdateError(null);
+    setUpdatePopupVisible(true);
+    try {
+      const res = await mediaDuckApi.downloadUpdate();
+      if (!res.ok) {
+        const msg = res.error || 'Failed to download update.';
+        setUpdateStage('error');
+        setUpdateError(msg);
+        pushToast('error', msg);
+      }
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to download update.');
+      setUpdateStage('error');
+      setUpdateError(msg);
+      pushToast('error', msg);
+    }
+  }, [pushToast]);
+
+  const handleInstallUpdate = useCallback(() => {
+    if (updateInfo) {
+      try {
+        localStorage.setItem(PENDING_RELEASE_NOTES_KEY, JSON.stringify(updateInfo));
+      } catch {
+        // ignore storage errors
+      }
+    }
+    void mediaDuckApi.installUpdate();
+  }, [updateInfo]);
+
+  const handleOpenWhatsNew = useCallback(async () => {
+    const version = appVersion || normalizeVersionStr(await mediaDuckApi.getAppVersion());
+    if (!version || version === '0.0.0') return;
+    const cached = readCachedReleaseNotes(version);
+    if (cached && cached.releaseNotes) {
+      setWhatsNewInfo(cached);
+      return;
+    }
+    const fetched = await mediaDuckApi
+      .getReleaseNotesForVersion(version)
+      .catch(() => null);
+    const resolved: AppUpdateInfo = fetched ?? { version, releaseNotes: '' };
+    if (resolved.releaseNotes) {
+      writeCachedReleaseNotes(resolved);
+    }
+    setWhatsNewInfo(resolved);
+  }, [appVersion]);
 
   // Mouse Back/Forward buttons (button 3 & 4) + Alt+Left/Right + Escape
   useEffect(() => {
@@ -1287,6 +1546,15 @@ export function App() {
                 settings={db.settings}
                 lastScanAt={db.lastScanAt}
                 scanProgress={scanProgress}
+                appVersion={appVersion}
+                updateStage={updateStage}
+                updateInfo={updateInfo}
+                downloadProgress={downloadProgress}
+                updateError={updateError}
+                onCheckForUpdates={handleCheckForUpdates}
+                onDownloadUpdate={handleDownloadUpdate}
+                onInstallUpdate={handleInstallUpdate}
+                onOpenWhatsNew={handleOpenWhatsNew}
                 onSaveSettings={handleSaveSettings}
                 onAddFolder={handleAddFolder}
                 onRemoveFolder={handleRemoveFolder}
@@ -1386,6 +1654,25 @@ export function App() {
           />
         )}
       </AnimatePresence>
+
+      <UpdateModal
+        visible={updatePopupVisible}
+        stage={
+          updateStage === 'available' ||
+          updateStage === 'downloading' ||
+          updateStage === 'downloaded'
+            ? (updateStage as UpdatePopupStage)
+            : null
+        }
+        updateInfo={updateInfo}
+        progress={downloadProgress}
+        whatsNewInfo={whatsNewInfo}
+        suppressAutoPopup={isPlayerOverlayActive}
+        onDownload={() => void handleDownloadUpdate()}
+        onInstall={handleInstallUpdate}
+        onDismissUpdate={() => setUpdatePopupVisible(false)}
+        onDismissWhatsNew={() => setWhatsNewInfo(null)}
+      />
 
       <ToastContainer
         toasts={toasts}

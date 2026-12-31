@@ -1,6 +1,6 @@
 {
   "name": "mediaduck",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "MediaDuck — Modern serverless local media library for Linux",
   "license": "MIT",
   "repository": {
@@ -86,6 +86,7 @@
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
     "cross-fetch": "^4.1.0",
+    "electron-updater": "^6.8.11",
     "jassub": "^2.5.43"
   },
   "devDependencies": {
