@@ -201,13 +201,16 @@ export function LocalVideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPip, setIsPip] = useState(false);
 
-  const [controlsVisible, setControlsVisible] = useState(true);
+  const [controlsVisible, setControlsVisible] = useState(false);
   const [activePopover, setActivePopover] = useState<ActivePopover>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverPct, setHoverPct] = useState<number>(0);
   const [draggingTime, setDraggingTime] = useState<number | null>(null);
   const [feedbackBadge, setFeedbackBadge] = useState<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const hudForceHiddenRef = useRef<boolean>(false);
+  const draggingTimeRef = useRef<number | null>(null);
+  draggingTimeRef.current = draggingTime;
 
   const supportsPip =
     typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
@@ -687,27 +690,85 @@ export function LocalVideoPlayer({
     };
   }, [session?.sessionId]);
 
-  // Auto-hide controls after 3s of mouse inactivity while playing
+  const hideControlsImmediately = useCallback(() => {
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    setControlsVisible(false);
+  }, []);
+
+  // Auto-hide controls after 1.5s of mouse inactivity while playing
   const bumpControls = useCallback(() => {
+    hudForceHiddenRef.current = false;
     setControlsVisible(true);
-    if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
     if (!playback.minimized) {
       hideTimerRef.current = window.setTimeout(() => {
-        if (!activePopover && videoRef.current && !videoRef.current.paused) {
+        if (
+          !activePopover &&
+          draggingTimeRef.current === null &&
+          videoRef.current &&
+          !videoRef.current.paused
+        ) {
           setControlsVisible(false);
         }
-      }, 3000);
+      }, 1500);
     }
   }, [activePopover, playback.minimized]);
 
-  useEffect(() => {
-    if (!isPlaying || activePopover) {
-      setControlsVisible(true);
-      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+  const toggleHudVisibility = useCallback(() => {
+    if (playback.minimized) return;
+    if (controlsVisible) {
+      hudForceHiddenRef.current = true;
+      setActivePopover(null);
+      hideControlsImmediately();
     } else {
       bumpControls();
     }
-  }, [isPlaying, activePopover, bumpControls]);
+  }, [playback.minimized, controlsVisible, hideControlsImmediately, bumpControls]);
+
+  useEffect(() => {
+    if (activePopover) {
+      hudForceHiddenRef.current = false;
+      setControlsVisible(true);
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+      return;
+    }
+    if (!isPlaying) {
+      if (!hudForceHiddenRef.current) {
+        setControlsVisible(true);
+      }
+      if (hideTimerRef.current) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    } else {
+      // Immediately hide controls when playback starts (and clear any prior timer)
+      hudForceHiddenRef.current = false;
+      hideControlsImmediately();
+    }
+  }, [isPlaying, activePopover, hideControlsImmediately]);
+
+  // Also hide controls immediately when the cursor exits the Electron window boundary
+  useEffect(() => {
+    if (playback.minimized) return;
+    const handleDocumentMouseLeave = () => {
+      if (!activePopover && draggingTimeRef.current === null) {
+        hideControlsImmediately();
+      }
+    };
+    document.documentElement.addEventListener('mouseleave', handleDocumentMouseLeave);
+    return () => {
+      document.documentElement.removeEventListener('mouseleave', handleDocumentMouseLeave);
+    };
+  }, [playback.minimized, activePopover, hideControlsImmediately]);
 
   const togglePlayPause = useCallback(() => {
     const v = videoRef.current;
@@ -882,8 +943,15 @@ export function LocalVideoPlayer({
 
       if (e.key === ' ' || e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        const wasPaused = Boolean(videoRef.current?.paused);
         togglePlayPause();
-        bumpControls();
+        if (!wasPaused) {
+          hudForceHiddenRef.current = false;
+          setControlsVisible(true);
+        }
+      } else if (e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        toggleHudVisibility();
       } else if (e.key.toLowerCase() === 'f') {
         e.preventDefault();
         void toggleFullscreen();
@@ -940,6 +1008,7 @@ export function LocalVideoPlayer({
     playback.minimized,
     activePopover,
     togglePlayPause,
+    toggleHudVisibility,
     toggleFullscreen,
     toggleDesktopPip,
     skipBy,
@@ -1047,7 +1116,9 @@ export function LocalVideoPlayer({
     if (draggingTime !== null) {
       const { time } = calcScrubTime(e.clientX);
       setDraggingTime(null);
+      draggingTimeRef.current = null;
       seekTo(time);
+      bumpControls();
     }
   };
 
@@ -1079,11 +1150,13 @@ export function LocalVideoPlayer({
       transition={{ duration: 0.22, ease: 'easeOut' }}
       onMouseMove={bumpControls}
       onMouseLeave={() => {
-        if (isPlaying && !activePopover && !isMinimized) {
-          setControlsVisible(false);
+        if (!activePopover && !isMinimized && draggingTimeRef.current === null) {
+          hideControlsImmediately();
         }
       }}
       data-player-surface="true"
+      data-hud-visible={!isMinimized && controlsVisible ? 'true' : 'false'}
+      data-hud-hidden={!isMinimized && !controlsVisible ? 'true' : 'false'}
       className={
         isMinimized
           ? 'fixed bottom-5 right-5 z-50 w-[390px] max-w-[calc(100vw-2.5rem)] aspect-video rounded-2xl overflow-hidden bg-black border border-white/15 shadow-[0_24px_65px_-12px_rgba(0,0,0,0.95)] group select-none'
@@ -1118,6 +1191,10 @@ export function LocalVideoPlayer({
         onPlay={() => {
           setIsPlaying(true);
           setBuffering(false);
+          if (!activePopover && !isMinimized) {
+            hudForceHiddenRef.current = false;
+            hideControlsImmediately();
+          }
           onPlaybackStateChange?.({
             reason: 'play',
             paused: false,
@@ -1205,12 +1282,12 @@ export function LocalVideoPlayer({
       {/* Synced Fallback WebVTT Text Subtitles (for plain .srt/.vtt tracks) */}
       {activeSubtitleText && !streamError && (
         <div
-          className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6 transition-all duration-200 ${
+          className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6 transition-transform duration-200 ease-out will-change-transform ${
             isMinimized
-              ? 'bottom-3'
+              ? 'bottom-3 translate-y-0'
               : controlsVisible
-              ? 'bottom-28 sm:bottom-32'
-              : 'bottom-10'
+              ? 'bottom-8 -translate-y-16'
+              : 'bottom-8 translate-y-0'
           }`}
         >
           <div
@@ -1364,36 +1441,36 @@ export function LocalVideoPlayer({
       {/* ==================== FULL CINE-STYLE OVERLAY CONTROLS ==================== */}
       {!isMinimized && (
         <>
-          {/* Top Auto-Hiding Gradient Bar */}
+          {/* Top Auto-Hiding Minimalist Gradient Bar */}
           <div
-            className={`absolute top-0 inset-x-0 z-20 px-6 py-5 bg-gradient-to-b from-black/85 via-black/45 to-transparent transition-opacity duration-300 ${
+            className={`absolute top-0 inset-x-0 z-20 px-5 sm:px-7 py-3.5 bg-gradient-to-b from-black/55 via-black/20 to-transparent transition-opacity duration-200 ${
               controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={handleMinimize}
                   title="Back to Library (continues in In-App Mini-Player)"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-zinc-950/70 hover:bg-zinc-900 border border-white/12 hover:border-amber-400/40 text-xs font-semibold text-zinc-100 hover:text-amber-300 backdrop-blur-md transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/30 hover:bg-black/55 border border-white/10 hover:border-amber-400/40 text-xs font-semibold text-zinc-100 hover:text-amber-300 backdrop-blur-sm transition-all cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Back
                 </button>
-                <div className="min-w-0">
+                <div className="min-w-0 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                   <h2 className="text-sm sm:text-base font-semibold text-white truncate">
                     {playback.title}
                   </h2>
                   {playback.subtitle && (
-                    <p className="text-xs text-zinc-400 truncate">{playback.subtitle}</p>
+                    <p className="text-xs text-zinc-300/90 truncate">{playback.subtitle}</p>
                   )}
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
                 {streamModeBadge && (
-                  <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg bg-zinc-950/70 border border-white/10 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 backdrop-blur-md">
+                  <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-lg bg-black/30 border border-white/10 text-[10px] font-semibold uppercase tracking-wider text-zinc-300 backdrop-blur-sm">
                     {streamModeBadge}
                   </span>
                 )}
@@ -1401,7 +1478,7 @@ export function LocalVideoPlayer({
                   type="button"
                   onClick={handleClose}
                   title="Stop & Close Player"
-                  className="p-2 rounded-xl bg-zinc-950/70 hover:bg-red-500/20 border border-white/12 hover:border-red-400/40 text-zinc-300 hover:text-red-300 backdrop-blur-md transition-colors cursor-pointer"
+                  className="p-2 rounded-xl bg-black/30 hover:bg-red-500/25 border border-white/10 hover:border-red-400/40 text-zinc-200 hover:text-red-300 backdrop-blur-sm transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1409,18 +1486,18 @@ export function LocalVideoPlayer({
             </div>
           </div>
 
-          {/* Bottom Floating OLED-Dark Cine Controls */}
+          {/* Bottom Minimalist Semi-Transparent Gradient Controls */}
           <div
-            className={`absolute bottom-0 inset-x-0 z-20 px-5 sm:px-8 pb-6 pt-16 bg-gradient-to-t from-black/95 via-black/60 to-transparent transition-opacity duration-300 ${
+            className={`absolute bottom-0 inset-x-0 z-20 px-5 sm:px-8 pb-3.5 pt-8 bg-gradient-to-t from-black/68 via-black/28 to-transparent transition-opacity duration-200 ${
               controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
-            <div className="max-w-6xl mx-auto rounded-2xl bg-[#0b0c10]/82 border border-white/[0.1] backdrop-blur-2xl px-4 sm:px-5 py-3.5 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.9)]">
+            <div className="max-w-6xl mx-auto">
               {/* Timeline Scrubber */}
-              <div className="relative mb-3">
+              <div className="relative mb-1.5">
                 {hoverTime !== null && duration > 0 && (
                   <div
-                    className="pointer-events-none absolute -top-8 -translate-x-1/2 px-2 py-0.5 rounded-md bg-zinc-950/95 border border-white/15 text-[11px] font-mono text-amber-300 shadow-lg"
+                    className="pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/80 border border-white/15 text-[11px] font-mono text-amber-300 shadow-lg backdrop-blur-sm"
                     style={{ left: `${Math.min(96, Math.max(4, hoverPct))}%` }}
                   >
                     {formatTimestamp(hoverTime)}
@@ -1433,21 +1510,21 @@ export function LocalVideoPlayer({
                   onPointerMove={handleScrubberPointerMove}
                   onPointerUp={handleScrubberPointerUp}
                   onPointerLeave={() => setHoverTime(null)}
-                  className="group/scrub relative h-5 flex items-center cursor-pointer touch-none"
+                  className="group/scrub relative h-4 flex items-center cursor-pointer touch-none"
                 >
-                  <div className="w-full h-1.5 group-hover/scrub:h-2 rounded-full bg-white/15 overflow-hidden transition-all">
+                  <div className="w-full h-1 group-hover/scrub:h-1.5 rounded-full bg-white/25 overflow-hidden transition-all">
                     <div
                       className="h-full bg-gradient-to-r from-amber-400 to-amber-300 rounded-full"
                       style={{ width: `${progressPct}%` }}
                     />
                   </div>
                   <div
-                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.9)] scale-0 group-hover/scrub:scale-100 transition-transform"
+                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.9)] scale-0 group-hover/scrub:scale-100 transition-transform"
                     style={{ left: `${progressPct}%` }}
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 -mt-0.5">
+                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-200/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
                   <span>{formatTimestamp(displayTime)}</span>
                   <span>
                     {duration > 0
@@ -1458,14 +1535,14 @@ export function LocalVideoPlayer({
               </div>
 
               {/* Control Buttons Row */}
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                 {/* Left Transport + Volume */}
-                <div className="flex items-center gap-1.5 sm:gap-2">
+                <div className="flex items-center gap-1 sm:gap-1.5">
                   <button
                     type="button"
                     onClick={togglePlayPause}
                     title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-                    className="w-10 h-10 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 flex items-center justify-center shadow-[0_4px_18px_-4px_rgba(251,191,36,0.75)] transition-colors cursor-pointer"
+                    className="w-9 h-9 rounded-xl bg-amber-400/95 hover:bg-amber-300 text-zinc-950 flex items-center justify-center shadow-[0_4px_14px_-4px_rgba(251,191,36,0.75)] transition-colors cursor-pointer"
                   >
                     {isPlaying ? (
                       <Pause className="w-4 h-4 fill-zinc-950" />
@@ -1478,7 +1555,7 @@ export function LocalVideoPlayer({
                     type="button"
                     onClick={() => skipBy(-10)}
                     title="Back 10s (Left Arrow)"
-                    className="p-2.5 rounded-xl text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    className="p-2 rounded-xl text-zinc-100/90 hover:text-white hover:bg-white/[0.12] transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
@@ -1487,21 +1564,21 @@ export function LocalVideoPlayer({
                     type="button"
                     onClick={() => skipBy(10)}
                     title="Forward 10s (Right Arrow)"
-                    className="p-2.5 rounded-xl text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    className="p-2 rounded-xl text-zinc-100/90 hover:text-white hover:bg-white/[0.12] transition-colors cursor-pointer"
                   >
                     <RotateCw className="w-4 h-4" />
                   </button>
 
                   {/* Volume */}
-                  <div className="flex items-center gap-2 ml-1 group/vol">
+                  <div className="flex items-center gap-1.5 ml-1 group/vol">
                     <button
                       type="button"
                       onClick={() => setMuted((m) => !m)}
                       title={muted ? 'Unmute (M)' : 'Mute (M)'}
-                      className="p-2 rounded-xl text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                      className="p-2 rounded-xl text-zinc-100/90 hover:text-white hover:bg-white/[0.12] transition-colors cursor-pointer"
                     >
                       {muted || volume === 0 ? (
-                        <VolumeX className="w-4 h-4 text-zinc-400" />
+                        <VolumeX className="w-4 h-4 text-zinc-300" />
                       ) : (
                         <Volume2 className="w-4 h-4" />
                       )}

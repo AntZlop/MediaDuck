@@ -976,3 +976,19 @@ video::cue {
     1px -1px 0 rgba(0, 0, 0, 0.95),
     -1px 1px 0 rgba(0, 0, 0, 0.95);
 }
+
+/* Video Player HUD cursor hiding & smooth JASSUB subtitle lift */
+[data-player-surface="true"][data-hud-hidden="true"],
+[data-player-surface="true"][data-hud-hidden="true"] * {
+  cursor: none !important;
+}
+
+[data-player-surface="true"] canvas.JASSUB {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+[data-player-surface="true"][data-hud-visible="true"] canvas.JASSUB {
+  transform: translate3d(0, -64px, 0);
+}
